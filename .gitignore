@@ -73,3 +73,5 @@ Thumbs.db
 # app/Console/Commands (unreachable over HTTP) or tests/.
 /public/*.php
 !/public/index.php
+# Python bytecode from running the .docx generator.
+/scripts/docs/__pycache__/
