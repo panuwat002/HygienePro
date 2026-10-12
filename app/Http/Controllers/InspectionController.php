@@ -932,25 +932,29 @@ class InspectionController extends Controller
                 ->with('error', 'กรุณาเลือกกะที่ต้องการตรวจก่อนเริ่มการตรวจ');
         }
 
-        // Fix: Prevent Empty Random Audit Session
+        // Don't open a random audit with nobody on the roster to sample.
+        //
+        // This used to subtract everyone inspected anywhere in the plant today
+        // and refuse when the remainder was zero. The remainder was always
+        // zero: the shift's routine round inspects the whole shift, so from
+        // the moment it finished, every random audit scheduled for that day
+        // was refused with "ไม่มีพนักงานที่เหลือให้สุ่มตรวจในกะนี้" - a task
+        // the system itself had scheduled, that nobody could carry out, and
+        // that audit:close-missed then recorded the next morning as not done.
+        // The compliance figure fell for work no one had failed to do.
+        //
+        // An audit re-checks what has already been checked. The only thing
+        // that can genuinely stop one is an empty roster.
         if ($type === 'personnel' && $request->boolean('is_sampling')) {
-            $actualShift = $shiftToSave;
             $dummySession = new \App\Models\InspectionSession([
                 'department_id' => (int) ($request->department_id ?? $deptId),
                 'inspection_date' => now()->hour < 6 ? now()->subDay()->toDateString() : now()->toDateString(),
-                'shift' => $actualShift,
+                'shift' => $shiftToSave,
             ]);
-            
-            $targetEmployeesList = $dummySession->getTargetEmployees();
-            $previouslyInspectedIds = \App\Models\InspectionLog::whereDate('inspected_at', clone $dummySession->inspection_date)
-                ->pluck('employee_id')
-                ->unique()
-                ->toArray();
-                
-            $available = $targetEmployeesList->whereNotIn('id', $previouslyInspectedIds)->count();
-            if ($available === 0) {
+
+            if ($dummySession->getTargetEmployees()->isEmpty()) {
                 return redirect()->route('inspection.dashboard', $type)
-                    ->with('error', 'ไม่มีพนักงานที่เหลือให้สุ่มตรวจในกะนี้ (No uninspected employees left for Random Audit)');
+                    ->with('error', 'ไม่มีพนักงานในกะนี้ให้สุ่มตรวจ กรุณาตรวจสอบตารางกะของแผนก (No employees on this shift to audit)');
             }
         }
 
@@ -1192,18 +1196,32 @@ class InspectionController extends Controller
 
         $targetEmployeesList = $session->getTargetEmployees();
 
-        // Loop Engineering: Filter out employees who were ALREADY inspected TODAY BEFORE this session started.
-        // This ensures Random Audit only picks fresh people, but keeps the list locked because logs created
-        // DURING this session won't be filtered out (their created_at is > session->created_at).
-        $previouslyInspectedIds = \App\Models\InspectionLog::whereDate('inspected_at', $session->inspection_date)
-            ->where('created_at', '<', $session->created_at)
-            ->pluck('employee_id')
-            ->unique()
-            ->toArray();
+        // A second routine round covers whoever the first one did not reach, so
+        // people already inspected today drop off its list. Logs written during
+        // this session are kept, which is what locks the list while the
+        // inspector works through it.
+        //
+        // A random audit is the opposite: it re-checks work the routine round
+        // has already done, which is the only thing an audit can be. Excluding
+        // the inspected made it unsatisfiable - the morning round covers every
+        // employee on the shift, so by the afternoon there was never anyone
+        // left and the task could only ever end as "ไม่ได้ตรวจ". It drew its
+        // sample from the whole roster or from nobody.
+        if (! $session->is_sampling) {
+            // Scoped to this round's department. Unscoped, somebody inspected
+            // in another department's round this morning was treated as
+            // already covered here, and vanished from a roster they belong to.
+            $previouslyInspectedIds = \App\Models\InspectionLog::whereDate('inspected_at', $session->inspection_date)
+                ->where('created_at', '<', $session->created_at)
+                ->whereHas('session', fn ($q) => $q->where('department_id', $session->department_id))
+                ->pluck('employee_id')
+                ->unique()
+                ->toArray();
 
-        $targetEmployeesList = $targetEmployeesList->filter(function($emp) use ($previouslyInspectedIds) {
-            return !in_array($emp->id, $previouslyInspectedIds);
-        });
+            $targetEmployeesList = $targetEmployeesList->filter(function($emp) use ($previouslyInspectedIds) {
+                return !in_array($emp->id, $previouslyInspectedIds);
+            });
+        }
 
         if ($session->is_sampling && $session->sample_size > 0) {
             // Lock the sample to this session. Collection::shuffle() takes NO arguments
