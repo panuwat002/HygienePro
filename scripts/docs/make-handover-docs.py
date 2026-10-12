@@ -27,6 +27,67 @@ MUTED = RGBColor(0x60, 0x60, 0x60)
 TODAY = "9 ตุลาคม 2026"
 
 
+REVISIONS = {
+    'handover': [
+        ["1.0", "9 ตุลาคม 2026", "ฉบับแรก", ""],
+        ["2.0", "9 ตุลาคม 2026", "เขียนใหม่ให้ผู้รับมอบคือแผนก QA — เปิดด้วยรายการความสามารถ "
+                                  "และเพิ่มรายการตรวจรับ ย้ายรายละเอียดเครื่องแม่ข่ายไปเอกสารแนบทางเทคนิค", ""],
+        ["2.1", "12 ตุลาคม 2026", "เพิ่มการบันทึกสี่ลายเซ็นของใบแจ้งปัญหา "
+                                   "(ใครแจ้ง มอบหมายให้ใคร ใครแก้ ใครทวนสอบ) และเพิ่มสารบัญ เลขหน้า "
+                                   "และประวัติการแก้ไขเอกสาร", ""],
+    ],
+    'manual': [
+        ["1.0", "9 ตุลาคม 2026", "ฉบับแรก", ""],
+        ["3.0", "9 ตุลาคม 2026", "เขียนใหม่เป็นฉบับผู้เริ่มต้น — แยกตามบทบาท เขียนเป็นขั้นตอน "
+                                  "เพิ่มตารางแปลคำบนหน้าจอ บทเริ่มต้นใช้งาน และบทเมื่อเจอปัญหา", ""],
+        ["3.1", "12 ตุลาคม 2026", "เพิ่มขั้นตอนการกดทวนสอบงาน และคำอธิบายกรณีผู้แก้ไขกับ"
+                                   "ผู้ทวนสอบเป็นคนเดียวกัน เพิ่มสารบัญ เลขหน้า และประวัติการแก้ไขเอกสาร", ""],
+    ],
+    'tech': [
+        ["1.0", "9 ตุลาคม 2026", "ฉบับแรก — แยกออกจากเอกสารส่งมอบ เพื่อไม่ให้ที่อยู่เครื่องและ"
+                                  "เส้นทางไฟล์ถูกแจกจ่ายไปยังผู้ใช้งานทั่วไป", ""],
+        ["1.1", "12 ตุลาคม 2026", "ระบุชัดว่าฐานข้อมูลเป็น MySQL บริการแยกต่างหาก ไม่ใช่ของ XAMPP "
+                                   "เพิ่มสารบัญ เลขหน้า และประวัติการแก้ไขเอกสาร", ""],
+    ],
+}
+
+CONTENTS = {
+    'handover': [
+        "1. ระบบนี้ทำอะไรให้ได้บ้าง",
+        "2. ผู้ใช้งานและสิทธิ์",
+        "3. สิ่งที่ระบบทำให้เองโดยไม่ต้องสั่ง",
+        "4. สิ่งที่ยังไม่ครอบคลุมในเวอร์ชันนี้",
+        "5. สิ่งที่ส่งมอบ",
+        "6. การตรวจรับระบบ",
+        "7. การสนับสนุนหลังส่งมอบ",
+    ],
+    'manual': [
+        "วิธีใช้คู่มือเล่มนี้",
+        "บทที่ 1  เริ่มต้นใช้งานครั้งแรก",
+        "บทที่ 2  ภาพรวมการทำงานทั้งหมด",
+        "บทที่ 3  สำหรับผู้เดินตรวจ",
+        "บทที่ 4  สำหรับหัวหน้างานที่ต้องทวนสอบ",
+        "บทที่ 5  สำหรับผู้ที่ต้องแก้ไขปัญหา",
+        "บทที่ 6  สำหรับผู้จัดการ",
+        "บทที่ 7  รายงาน",
+        "บทที่ 8  สำหรับผู้ดูแลข้อมูลหลัก",
+        "บทที่ 9  การแจ้งเตือน",
+        "บทที่ 10  เมื่อเจอปัญหา",
+    ],
+    'tech': [
+        "1. สภาพแวดล้อมของระบบ",
+        "2. งานอัตโนมัติที่ต้องทำงานตลอดเวลา",
+        "3. การแจ้งเตือน",
+        "4. การสำรองข้อมูล",
+        "5. รายการตรวจก่อนเปิดใช้งานจริง",
+        "6. การดูแลประจำ",
+        "7. เอกสารทางเทคนิคในซอร์สโค้ด",
+    ],
+}
+
+
+
+
 def thai_font(run, size=None, bold=None, color=None):
     run.font.name = FONT
     if size:
@@ -157,9 +218,66 @@ def cover(doc, title, subtitle, meta_rows):
 
 
 def footer_note(doc, text):
+    """ชื่อเอกสารและเลขหน้าท้ายทุกหน้า — เอกสารที่ถูกพิมพ์ออกมาแล้วหลุดจากแฟ้ม
+    ต้องบอกตัวเองได้ว่าเป็นเอกสารอะไร ฉบับไหน และหน้าที่เท่าไรจากทั้งหมดกี่หน้า"""
     p = doc.sections[0].footer.paragraphs[0]
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    thai_font(p.add_run(text), size=8, color=MUTED)
+    thai_font(p.add_run(text + "  ·  หน้า "), size=8, color=MUTED)
+    page_field(p, "PAGE")
+    thai_font(p.add_run("/"), size=8, color=MUTED)
+    page_field(p, "NUMPAGES")
+
+
+def page_field(paragraph, instruction):
+    """ใส่เลขหน้าเป็น field ของ Word เพื่อให้ตัวเลขเดินตามหน้าจริง"""
+    run = paragraph.add_run()
+    thai_font(run, size=8, color=MUTED)
+
+    begin = OxmlElement('w:fldChar')
+    begin.set(qn('w:fldCharType'), 'begin')
+    instr = OxmlElement('w:instrText')
+    instr.set(qn('xml:space'), 'preserve')
+    instr.text = f' {instruction} '
+    end = OxmlElement('w:fldChar')
+    end.set(qn('w:fldCharType'), 'end')
+
+    run._element.append(begin)
+    run._element.append(instr)
+    run._element.append(end)
+
+
+def revision_history(doc, rows):
+    """ประวัติการแก้ไขเอกสาร — ระบบควบคุมเอกสารของ QA ถามหาสิ่งนี้เสมอ
+    และผู้อ่านต้องรู้ได้ว่าฉบับที่ถืออยู่ใหม่กว่าหรือเก่ากว่าที่เคยอ่าน"""
+    h(doc, "ประวัติการแก้ไขเอกสาร", 1)
+    table(doc, ["ฉบับที่", "วันที่", "สิ่งที่เปลี่ยน", "ผู้จัดทำ"], rows,
+          widths=[1.8, 2.8, 9.4, 2])
+    para(doc, "ช่องผู้จัดทำเว้นไว้ให้ลงชื่อผู้รับผิดชอบเอกสารตามระบบควบคุมเอกสารของบริษัท",
+         size=9, color=MUTED)
+
+
+def contents(doc, entries):
+    """สารบัญ — เขียนไว้ตายตัว แล้วให้สคริปต์ตรวจเองว่าตรงกับหัวข้อที่สร้างจริง
+    (ดู verify_contents) เอกสารที่สารบัญไม่ตรงเนื้อหาเสียความน่าเชื่อถือทั้งฉบับ"""
+    h(doc, "สารบัญ", 1)
+    for entry in entries:
+        p = doc.add_paragraph()
+        p.paragraph_format.space_after = Pt(3)
+        p.paragraph_format.left_indent = Cm(0.5)
+        thai_font(p.add_run(entry), size=10.5)
+    doc.add_page_break()
+
+
+def verify_contents(doc, entries):
+    """สารบัญต้องตรงกับหัวข้อระดับ 1 ที่สร้างจริง ไม่ตรงเมื่อไรให้สคริปต์ล้ม
+    ดีกว่าปล่อยเอกสารที่สารบัญผิดออกไป"""
+    headings = [p.text for p in doc.paragraphs
+                if p.style.name == 'Heading 1' and p.text not in ('สารบัญ', 'ประวัติการแก้ไขเอกสาร')]
+    if headings != list(entries):
+        raise AssertionError(
+            'สารบัญไม่ตรงกับหัวข้อในเอกสาร\n  สารบัญ: %r\n  หัวข้อจริง: %r'
+            % (list(entries), headings)
+        )
 
 
 def signatures(doc, left, right):
@@ -193,7 +311,9 @@ def build_handover(path):
             ["เอกสารประกอบ", "คู่มือการใช้งาน · เอกสารแนบทางเทคนิคสำหรับฝ่ายสารสนเทศ"],
         ],
     )
-    footer_note(doc, "HygienePro — เอกสารส่งมอบระบบ (ฉบับผู้รับมอบ) · " + TODAY)
+    footer_note(doc, "HygienePro — เอกสารส่งมอบระบบ (ฉบับผู้รับมอบ)")
+    revision_history(doc, REVISIONS['handover'])
+    contents(doc, CONTENTS['handover'])
 
     h(doc, "1. ระบบนี้ทำอะไรให้ได้บ้าง", 1)
     para(doc, "รายการต่อไปนี้คือความสามารถที่ระบบทำได้จริง ผ่านการทดสอบการใช้งาน (UAT) แล้ว "
@@ -363,6 +483,7 @@ def build_handover(path):
               "อยู่ในความรับผิดชอบของฝ่ายสารสนเทศ รายละเอียดอยู่ในเอกสารแนบทางเทคนิค")
 
     signatures(doc, "ผู้ส่งมอบระบบ", "ผู้รับมอบระบบ (แผนก QA)")
+    verify_contents(doc, CONTENTS['handover'])
     doc.save(path)
     return path
 
@@ -414,7 +535,9 @@ def build_manual(path):
             ["การเข้าใช้งาน", "เปิดจากลิงก์หรือทางลัดที่ฝ่ายสารสนเทศจัดเตรียมไว้ให้"],
         ],
     )
-    footer_note(doc, "HygienePro — คู่มือการใช้งาน · " + TODAY)
+    footer_note(doc, "HygienePro — คู่มือการใช้งาน")
+    revision_history(doc, REVISIONS['manual'])
+    contents(doc, CONTENTS['manual'])
 
     # ---------------------------------------------------------- how to read
     h(doc, "วิธีใช้คู่มือเล่มนี้", 1)
@@ -730,6 +853,7 @@ def build_manual(path):
     ]:
         bullet(doc, item)
 
+    verify_contents(doc, CONTENTS['manual'])
     doc.save(path)
     return path
 
@@ -750,7 +874,9 @@ def build_tech_annex(path):
             ["การแจกจ่าย", "จำกัดเฉพาะผู้ดูแลระบบ — มีที่อยู่เครื่องและเส้นทางไฟล์"],
         ],
     )
-    footer_note(doc, "HygienePro — เอกสารแนบทางเทคนิค (จำกัดการแจกจ่าย) · " + TODAY)
+    footer_note(doc, "HygienePro — เอกสารแนบทางเทคนิค (จำกัดการแจกจ่าย)")
+    revision_history(doc, REVISIONS['tech'])
+    contents(doc, CONTENTS['tech'])
 
     note(doc, "เอกสารฉบับนี้มีที่อยู่เครื่องแม่ข่าย เส้นทางไฟล์ และชื่อฐานข้อมูล "
               "จึงไม่ควรแจกจ่ายให้ผู้ใช้งานทั่วไป ผู้ใช้งานใช้คู่มือการใช้งานแทน",
@@ -886,6 +1012,7 @@ def build_tech_annex(path):
     para(doc, "ชุดทดสอบอัตโนมัติมี 642 รายการ รันด้วยคำสั่ง artisan test")
 
     signatures(doc, "ผู้ส่งมอบ", "ผู้รับมอบ (ฝ่ายสารสนเทศ)")
+    verify_contents(doc, CONTENTS['tech'])
     doc.save(path)
     return path
 
