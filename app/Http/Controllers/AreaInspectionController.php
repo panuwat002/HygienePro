@@ -70,6 +70,17 @@ class AreaInspectionController extends Controller
                 ->with('error', 'เซสชันนี้ถูกล็อคแล้ว ไม่สามารถแก้ไขได้ (Session Locked)');
         }
 
+        // Checked at the door, not at the save. The form used to open for
+        // anyone, and the refusal arrived on the last button - after the round
+        // had been walked and the results typed in. Whatever the answer is,
+        // the inspector should hear it before setting off.
+        if (! $this->canManageSession($session)) {
+            return redirect()->route('inspection.dashboard', $session->type)
+                ->with('error', 'คุณไม่มีสิทธิ์บันทึกผลในรอบตรวจนี้ — รอบนี้เปิดโดย '
+                    . ($session->inspector?->name ?? 'ผู้ใช้อื่น')
+                    . ' กรุณาติดต่อผู้เปิดรอบหรือหัวหน้างาน');
+        }
+
         $recleanFixMode = $session->status === 'completed' && $session->hasPendingRecleans();
 
         if ($session->status === 'completed' && !$recleanFixMode) {
@@ -979,8 +990,25 @@ class AreaInspectionController extends Controller
             return false;
         }
 
-        return ($session->inspector_id === $user->id)
+        if ($session->inspector_id === $user->id
             || $user->isAdmin()
-            || ($user->isQA() && ($user->isSupervisor() || $user->isManager()));
+            || ($user->isQA() && ($user->isSupervisor() || $user->isManager()))) {
+            return true;
+        }
+
+        // A round is one round per department, shift and day: startSession
+        // hands the open one to whoever opens it next, by design, so that a
+        // second person continues the round rather than starting a parallel
+        // one. Restricting writes to whoever got there first contradicted
+        // that, and the contradiction had no way out - pressing เริ่มการตรวจ
+        // again returned the same session, so an inspector could walk the
+        // plant, fill the form, be refused at the save, and get the same
+        // session back on every retry.
+        //
+        // Anyone the system lets inspect may therefore record into a round
+        // that is still open. Each line now carries who entered it, so the
+        // record does not lose track of that.
+        return $user->can('inspect')
+            && in_array($session->status, ['in_progress', 'paused'], true);
     }
 }

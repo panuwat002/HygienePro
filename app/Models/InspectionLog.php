@@ -11,6 +11,7 @@ class InspectionLog extends Model
 
     protected $fillable = [
         'session_id',
+        'recorded_by', // who typed this line - the session says who opened the round
         'location_id',
         'machine_id',
         'checkpoint_id',
@@ -62,6 +63,15 @@ class InspectionLog extends Model
     protected static function booted(): void
     {
         static::creating(function (self $log) {
+            // Who entered this line. An area round is one round per department,
+            // shift and day, and the system hands it to whoever opens it next,
+            // so several people contribute to one session. Reading "who
+            // inspected this" off the session therefore named whoever pressed
+            // Start, for every line in the round.
+            if (! $log->recorded_by && \Illuminate\Support\Facades\Auth::check()) {
+                $log->recorded_by = \Illuminate\Support\Facades\Auth::id();
+            }
+
             if (! $log->session_id) {
                 return;
             }
@@ -74,6 +84,11 @@ class InspectionLog extends Model
                 $log->inspected_at = $session->inspectionMoment();
             }
         });
+    }
+
+    public function recorder()
+    {
+        return $this->belongsTo(User::class, 'recorded_by');
     }
 
     /**
