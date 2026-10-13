@@ -111,6 +111,13 @@ Route::middleware('auth')->group(function () {
             ->middleware('can:view-random-audits')
             ->name('audits.index');
 
+        // Opening the round an audit asks for, from the audit itself. Guarded
+        // by 'inspect' because it starts a round; who may satisfy an audit is
+        // a narrower question the controller answers.
+        Route::post('/random-audits/{audit}/start', [App\Http\Controllers\RandomAuditController::class, 'start'])
+            ->middleware('can:inspect')
+            ->name('audits.start');
+
         // Reporting Routes - Manager/Admin Level
         Route::middleware(['can:view-reports'])->controller(App\Http\Controllers\ReportController::class)->group(function () {
             Route::get('/reports', 'index')->name('reports.index');

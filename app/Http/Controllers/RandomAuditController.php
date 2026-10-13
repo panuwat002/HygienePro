@@ -55,6 +55,96 @@ class RandomAuditController extends Controller
             'counts' => $audits->countBy('status'),
             'previousWeek' => now()->setISODate($year, $week)->subWeek(),
             'nextWeek' => now()->setISODate($year, $week)->addWeek(),
+            'minLevel' => \App\Support\RandomAuditLoop::MIN_LEVEL,
+            'today' => RandomAudit::currentBusinessDate(),
         ]);
+    }
+
+    /**
+     * Open the round this audit asks for.
+     *
+     * The schedule could say what to do and offer no way to do it. Satisfying
+     * an audit meant going to เริ่มการตรวจ and reproducing it by hand - the
+     * right department, the right shift, sampling switched on, the right
+     * number typed in - and getting any of that wrong linked nothing, silently.
+     * The task stayed รอตรวจ, audit:close-missed wrote it off the next
+     * morning, and nothing anywhere said which part had been missed.
+     *
+     * This starts the round from the audit's own fields, so there is nothing
+     * left to get wrong, and says plainly when it cannot.
+     */
+    public function start(Request $request, RandomAudit $audit)
+    {
+        $user = Auth::user();
+
+        if ($user->level < \App\Support\RandomAuditLoop::MIN_LEVEL && ! $user->isAdmin()) {
+            return back()->with('error',
+                'ภารกิจสุ่มตรวจต้องเปิดโดย QA ระดับหัวหน้าขึ้นไป เพราะเป็นการตรวจซ้ำรอบปกติ '
+                . '(ถ้ารอบปกติปิดภารกิจตัวเองได้ การสุ่มตรวจก็ไม่เหลือความหมาย)');
+        }
+
+        if ($audit->status === RandomAudit::COMPLETED) {
+            return back()->with('error', 'ภารกิจนี้ตรวจเสร็จแล้ว');
+        }
+
+        $auditDate = $audit->audit_date->toDateString();
+        $today = RandomAudit::currentBusinessDate();
+
+        if ($auditDate > $today) {
+            return back()->with('error', 'ภารกิจนี้เป็นของวันที่ ' . $audit->audit_date->format('d/m/Y') . ' ยังไม่ถึงกำหนด');
+        }
+
+        if ($auditDate < $today) {
+            // Recording a past day is a different act with its own rules - a
+            // reason in words, and a limit on how far back. Sending somebody
+            // there is better than quietly dating today's round backwards.
+            return back()->with('error',
+                'ภารกิจนี้เป็นของวันที่ ' . $audit->audit_date->format('d/m/Y')
+                . ' ซึ่งผ่านไปแล้ว หากตรวจไปจริงแต่ยังไม่ได้บันทึก ให้ใช้การตรวจย้อนหลังในหน้าเริ่มการตรวจ พร้อมระบุเหตุผล');
+        }
+
+        // A personnel round must name the shift cards, never a generic key -
+        // 'morning' spans every morning shift at once. Translate the audit's
+        // shift into the cards of that type, which is the step a person doing
+        // this by hand had to get right without being told.
+        $shiftKeys = \App\Models\Shift::query()
+            ->where('shift_type', $audit->shiftType())
+            ->when($audit->department_id, fn ($q) => $q
+                ->where(fn ($w) => $w->whereNull('department_id')->orWhere('department_id', $audit->department_id)))
+            ->pluck('id')
+            ->map(fn ($id) => 'custom_' . $id)
+            ->implode(',');
+
+        if ($shiftKeys === '') {
+            return back()->with('error',
+                'ไม่พบกะ "' . $audit->shift_label . '" ในข้อมูลหลักของแผนกนี้ จึงเปิดรอบตรวจให้ไม่ได้ '
+                . 'กรุณาตรวจสอบตารางกะที่เมนูข้อมูลหลัก');
+        }
+
+        try {
+            $session = app(\App\Services\InspectionService::class)->startSession(
+                $user,
+                $audit->department_id,
+                'personnel',
+                false,
+                $shiftKeys,
+                true,
+                $audit->sample_size ?: null,
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        // startSession claims the audit on the way through. If it did not, the
+        // round does not answer for this task and saying so now is the whole
+        // point - it used to be discovered the next morning, as 'ไม่ได้ตรวจ'.
+        if ($session->fresh()->random_audit_id !== $audit->id) {
+            return back()->with('error',
+                'เปิดรอบตรวจแล้ว แต่ระบบเชื่อมรอบนี้เข้ากับภารกิจสุ่มตรวจไม่ได้ '
+                . 'กรุณาแจ้งผู้ดูแลระบบ (รอบที่ ' . $session->round . ' แผนก ' . ($session->department->dept_name ?? '-') . ')');
+        }
+
+        return redirect()->route('inspection.browse', $session->id)
+            ->with('success', 'เริ่มภารกิจสุ่มตรวจแล้ว — สุ่มพนักงาน ' . ($audit->sample_size ?: '-') . ' คน จาก' . $audit->shift_label);
     }
 }

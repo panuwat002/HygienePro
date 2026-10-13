@@ -62,6 +62,7 @@
                             <th>สถานะ</th>
                             <th>ผู้ตรวจ</th>
                             <th>รอบตรวจที่ใช้เป็นหลักฐาน</th>
+                            <th class="text-end">จัดการ</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -117,10 +118,37 @@
                                     <span class="text-muted">—</span>
                                 @endif
                             </td>
+                            {{-- The schedule used to say what to do and offer no way to do it:
+                                 the inspector had to reproduce the task by hand in เริ่มการตรวจ,
+                                 and getting any part of it wrong linked nothing and said nothing.
+                                 The button starts the round from the audit's own fields. --}}
+                            <td class="text-end text-nowrap">
+                                @if($audit->status === \App\Models\RandomAudit::COMPLETED)
+                                    <span class="text-muted small">—</span>
+                                @elseif($audit->audit_date->toDateString() !== $today)
+                                    <span class="text-muted small"
+                                          title="เปิดได้เฉพาะภารกิจของวันนี้ ถ้าเลยวันไปแล้วให้ใช้การตรวจย้อนหลังพร้อมระบุเหตุผล">
+                                        {{ $audit->audit_date->toDateString() > $today ? 'ยังไม่ถึงกำหนด' : 'เลยวันแล้ว' }}
+                                    </span>
+                                @elseif(auth()->user()->level < $minLevel && ! auth()->user()->isAdmin())
+                                    <span class="text-muted small"
+                                          title="ภารกิจสุ่มตรวจเป็นการตรวจซ้ำรอบปกติ จึงต้องเปิดโดยหัวหน้าขึ้นไป">
+                                        รอหัวหน้าเปิดรอบ
+                                    </span>
+                                @else
+                                    <form action="{{ route('audits.start', $audit->id) }}" method="POST"
+                                          onsubmit="return confirm('เริ่มภารกิจสุ่มตรวจของ {{ $audit->department->dept_name ?? '' }} {{ $audit->shift_label }}? ระบบจะสุ่มพนักงาน {{ $audit->sample_size }} คนให้อัตโนมัติ');">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3">
+                                            <i class="bi bi-play-fill me-1"></i>{{ $audit->status === \App\Models\RandomAudit::IN_PROGRESS ? 'ตรวจต่อ' : 'เริ่มภารกิจนี้' }}
+                                        </button>
+                                    </form>
+                                @endif
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-5">
+                            <td colspan="8" class="text-center text-muted py-5">
                                 <i class="bi bi-calendar-x fs-1 d-block mb-2 opacity-25"></i>
                                 สัปดาห์นี้ยังไม่มีการสุ่มตรวจ — ระบบจะสุ่มให้เช้ามืดวันจันทร์
                             </td>
