@@ -125,33 +125,53 @@ class Shift extends Model
     }
 
     /**
+     * Every shift card whose start_time-end_time window covers the given moment
+     * (default: now), whichever shift_type it is tagged with. The table holds ~42
+     * cards of 9 hours each, so several overlap at any time and shift_type alone
+     * does not tell who is on the floor.
+     *
+     * A department sees global cards (department_id NULL) plus its own; with no
+     * department id there is no department filtering. Day-off cards are excluded.
+     */
+    public static function onDutyAt(?int $departmentId = null, ?\Illuminate\Support\Carbon $at = null): \Illuminate\Database\Eloquent\Collection
+    {
+        $time = ($at ?? now())->format('H:i:s');
+
+        return static::query()
+            ->where('is_dayoff', false)
+            ->where(function ($window) use ($time) {
+                $window->where(function ($q) use ($time) {
+                    // Normal shift: start <= current_time <= end
+                    $q->whereColumn('start_time', '<=', 'end_time')
+                      ->where('start_time', '<=', $time)
+                      ->where('end_time', '>=', $time);
+                })->orWhere(function ($q) use ($time) {
+                    // Overnight shift: start > end, and (current >= start OR current <= end)
+                    $q->whereColumn('start_time', '>', 'end_time')
+                      ->where(function ($sub) use ($time) {
+                          $sub->where('start_time', '<=', $time)
+                              ->orWhere('end_time', '>=', $time);
+                      });
+                });
+            })
+            ->when($departmentId !== null, function ($q) use ($departmentId) {
+                $q->where(function ($d) use ($departmentId) {
+                    $d->whereNull('department_id')->orWhere('department_id', $departmentId);
+                });
+            })
+            ->orderBy('start_time', 'asc')
+            ->get();
+    }
+
+    /**
      * Detect the current shift based on the current time, matching against DB records.
      * Returns the Shift model object, or null if no shift matches.
      */
     public static function detectCurrentShift(): ?self
     {
-        $time = now()->format('H:i:s');
+        $shift = static::onDutyAt()->first();
 
-        // Case 1: Normal shifts where start_time < end_time (e.g. 08:00 - 17:00)
-        // Case 2: Overnight shifts where start_time > end_time (e.g. 19:00 - 04:00)
-        $shift = static::where(function ($q) use ($time) {
-                // Normal shift: start <= current_time <= end
-                $q->whereColumn('start_time', '<=', 'end_time')
-                  ->where('start_time', '<=', $time)
-                  ->where('end_time', '>=', $time);
-            })
-            ->orWhere(function ($q) use ($time) {
-                // Overnight shift: start > end, and (current >= start OR current <= end)
-                $q->whereColumn('start_time', '>', 'end_time')
-                  ->where(function ($sub) use ($time) {
-                      $sub->where('start_time', '<=', $time)
-                          ->orWhere('end_time', '>=', $time);
-                  });
-            })
-            ->orderBy('start_time', 'asc')
-            ->first();
-
-        \Illuminate\Support\Facades\Log::info('[ShiftDetect] time=' . $time . ' shift=' . ($shift ? $shift->shift_name . ' (id=' . $shift->id . ', start=' . $shift->start_time . ', end=' . $shift->end_time . ')' : 'NULL'));
+        \Illuminate\Support\Facades\Log::info('[ShiftDetect] time=' . now()->format('H:i:s') . ' shift=' . ($shift ? $shift->shift_name . ' (id=' . $shift->id . ', start=' . $shift->start_time . ', end=' . $shift->end_time . ')' : 'NULL'));
 
         return $shift;
     }
