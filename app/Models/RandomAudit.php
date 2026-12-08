@@ -38,6 +38,7 @@ class RandomAudit extends Model
         'department_id',
         'audit_date',
         'shift',
+        'actual_shift',
         'status',
         'auditor_id',
         'week_number',
@@ -79,12 +80,46 @@ class RandomAudit extends Model
      */
     public function getShiftLabelAttribute(): string
     {
-        return match ($this->shift) {
+        return self::labelForShiftKey((string) $this->shift);
+    }
+
+    /**
+     * Thai label of the clock window the audit was actually carried out in;
+     * empty until somebody has opened the task.
+     */
+    public function getActualShiftLabelAttribute(): string
+    {
+        return $this->actual_shift === null ? '' : self::labelForShiftKey($this->actual_shift);
+    }
+
+    /**
+     * Thai label for any shift key; an unknown key is returned as given.
+     */
+    public static function labelForShiftKey(string $key): string
+    {
+        return match ($key) {
             'morning' => 'กะเช้า',
             'afternoon' => 'กะบ่าย',
             'night' => 'กะดึก',
-            default => (string) $this->shift,
+            default => $key,
         };
+    }
+
+    /**
+     * Which clock window the audit would be carried out in if started now.
+     * Answers that and nothing else - it must not be used to pick employees.
+     */
+    public function shiftForNow(): string
+    {
+        return Shift::detectCurrent();
+    }
+
+    /**
+     * True when doing the audit now falls outside the drawn shift.
+     */
+    public function isCrossShiftNow(): bool
+    {
+        return $this->shiftForNow() !== $this->shift;
     }
 
     /**
