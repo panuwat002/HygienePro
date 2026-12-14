@@ -71,3 +71,19 @@ it('shows the previous business day\'s audit in the small hours, not the next ca
         ->assertSee('แผนกเมื่อวาน')
         ->assertDontSee('แผนกพรุ่งนี้');
 });
+
+// R13: a button that answers 403 is worse than no button.
+it('does not offer the personnel button to a department head who cannot open the round', function () {
+    Carbon::setTestNow('2026-12-08 09:00:00');
+    $head = User::create([
+        'name' => 'PD Head', 'email' => 'pd@example.com', 'password' => bcrypt('x'),
+        'role' => 'supervisor', 'level' => 4, 'department_id' => $this->dept->id,
+    ]);
+
+    $this->actingAs($head)->get('/dashboard')
+        ->assertSee($this->audit->department->dept_name)
+        ->assertDontSee(route('audits.start', $this->audit), false);
+
+    // ...and the route really would have refused them.
+    $this->actingAs($head)->post(route('audits.start', $this->audit))->assertForbidden();
+});

@@ -12,7 +12,8 @@ use Illuminate\Support\Collection;
  * The 07:30 email and the 15:00 reminder go to the same people with the same
  * per-recipient filtering, so the rule lives here once. Eligibility is the
  * rule RandomAuditLoop applies to whoever may satisfy an audit (level >=
- * MIN_LEVEL, or admin); scope is the one RandomAuditController::index() uses
+ * MIN_LEVEL, or admin) narrowed to those the audits.start route lets through
+ * (can:inspect - QA, or admin; design 6.7); scope is the one RandomAuditController::index() uses
  * (admin / global visibility see every department, anyone else sees their own
  * department plus its sub-departments).
  *
@@ -40,6 +41,15 @@ class RandomAuditRecipients
         $result = [];
 
         foreach ($users as $user) {
+            // Both mails tell the reader to go and inspect, and audits.start is
+            // guarded by can:inspect (QA, or admin). Anybody else would be told
+            // to act and then refused with a 403. Checked here in PHP, with the
+            // very ability the route uses: isQA() reads the department relation,
+            // which SQL cannot express.
+            if (! $user->can('inspect')) {
+                continue;
+            }
+
             if ($user->isAdmin() || $user->hasGlobalVisibility()) {
                 $visible = $audits;
             } else {

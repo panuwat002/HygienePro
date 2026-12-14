@@ -98,6 +98,19 @@ it('sends one LINE broadcast for all departments, not one per department', funct
         fn ($n, $channels) => in_array(LineMessagingChannel::class, $channels) && $n->audits->count() === 2);
 });
 
+it('does not remind a non-QA department head who could not open the round anyway', function () {
+    Mail::fake(); Notification::fake();
+    $head = User::create([
+        'name' => 'PD Head', 'email' => 'pd@example.com', 'password' => bcrypt('x'),
+        'role' => 'supervisor', 'level' => 4, 'department_id' => $this->dept->id,
+    ]);
+
+    $this->artisan('audit:remind-pending')->assertSuccessful();
+
+    Mail::assertNotSent(RandomAuditPendingReminder::class, fn ($m) => $m->hasTo($head->email));
+    Mail::assertSent(RandomAuditPendingReminder::class, fn ($m) => $m->hasTo($this->supervisor->email));
+});
+
 it('respects a supervisor who has switched this email off', function () {
     Mail::fake(); Notification::fake();
     $this->supervisor->update(['notification_preferences' => ['email_random_audit' => false]]);

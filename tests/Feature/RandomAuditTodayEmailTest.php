@@ -77,15 +77,15 @@ it('does not mail a department head about another department\'s audit', function
     Mail::assertNotSent(RandomAuditTodayReport::class, fn ($mail) => $mail->hasTo($head->email));
 });
 
-it('mails a department head only the audits of their own department and its sub-departments', function () {
+// R13: both mails say "go and inspect", and the route behind that is can:inspect,
+// which needs QA. A production head who cannot open the round is not told to.
+it('tells a non-QA department head nothing, because the route would refuse them', function () {
     Mail::fake();
     $sub = Department::create([
         'dept_name' => 'Production (ห้องแคะ)', 'dept_code' => 'PDK', 'visibility_type' => 'isolated',
         'parent_department_id' => $this->dept->id,
     ]);
     $subAudit = RandomAudit::factory()->create(['department_id' => $sub->id, 'audit_date' => now()->toDateString()]);
-    $other = Department::create(['dept_name' => 'Warehouse', 'dept_code' => 'WH', 'visibility_type' => 'isolated']);
-    $otherAudit = RandomAudit::factory()->create(['department_id' => $other->id, 'audit_date' => now()->toDateString()]);
     $head = User::create([
         'name' => 'PD Head', 'email' => 'pd@example.com', 'password' => bcrypt('x'),
         'role' => 'supervisor', 'level' => 4, 'department_id' => $this->dept->id,
@@ -93,13 +93,22 @@ it('mails a department head only the audits of their own department and its sub-
 
     $this->artisan('audit:notify-today')->assertSuccessful();
 
-    Mail::assertSent(RandomAuditTodayReport::class, function ($mail) use ($head, $subAudit, $otherAudit) {
-        return $mail->hasTo($head->email)
-            && $mail->audits->pluck('id')->sort()->values()->all() === [$this->audit->id, $subAudit->id]
-            && ! $mail->audits->contains('id', $otherAudit->id);
-    });
-    // QA sees every department.
-    Mail::assertSent(RandomAuditTodayReport::class, fn ($mail) => $mail->hasTo($this->supervisor->email) && $mail->audits->count() === 3);
+    Mail::assertNotSent(RandomAuditTodayReport::class, fn ($mail) => $mail->hasTo($head->email));
+    // QA sees every department, sub-departments included.
+    Mail::assertSent(RandomAuditTodayReport::class, fn ($mail) => $mail->hasTo($this->supervisor->email)
+        && $mail->audits->pluck('id')->sort()->values()->all() === [$this->audit->id, $subAudit->id]);
+});
+
+it('still mails an admin', function () {
+    Mail::fake();
+    $admin = User::create([
+        'name' => 'Admin', 'email' => 'admin@example.com', 'password' => bcrypt('x'),
+        'role' => 'admin', 'level' => 5, 'department_id' => $this->dept->id,
+    ]);
+
+    $this->artisan('audit:notify-today')->assertSuccessful();
+
+    Mail::assertSent(RandomAuditTodayReport::class, fn ($mail) => $mail->hasTo($admin->email));
 });
 
 it('finds today\'s audit even when its audit_date was stored with a time part', function () {

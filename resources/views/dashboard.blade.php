@@ -75,6 +75,7 @@
                                 <div class="d-flex flex-wrap gap-2 ms-md-auto">
                                     {{-- Goes through the audit so the round is linked to it; the machine and
                                          area buttons stay generic until start() can open those rounds. --}}
+                                    @can('inspect')
                                     <form action="{{ route('audits.start', $audit) }}" method="POST" class="d-inline-block"
                                           onsubmit="return confirm('เริ่มภารกิจสุ่มตรวจของ {{ $audit->department->dept_name ?? '' }} {{ $audit->shift_label }}? ระบบจะสุ่มพนักงาน {{ $audit->sample_size }} คนให้อัตโนมัติ');">
                                         @csrf
@@ -82,6 +83,7 @@
                                             <i class="bi bi-people-fill me-1"></i>ตรวจพนักงาน
                                         </button>
                                     </form>
+                                    @endcan
                                     <a href="{{ route('inspection.dashboard', 'machine') }}?is_sampling=1" class="btn btn-sm rounded-pill px-3 shadow-sm fw-bold text-info bg-info bg-opacity-10 border-0 btn-hover-info">
                                         <i class="bi bi-gear-wide-connected me-1"></i>ตรวจเครื่องจักร
                                     </a>
