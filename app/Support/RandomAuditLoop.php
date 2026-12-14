@@ -219,13 +219,20 @@ class RandomAuditLoop
     }
 
     /**
-     * The clock window the audit was actually carried out in: the drawn shift
-     * when the round covers it, otherwise whichever window it is right now.
+     * The clock window the audit was actually carried out in (design section 5).
+     *
+     * This is the window it is right now, NOT the shift it was drawn for, even
+     * when the round happens to cover the drawn shift: start() opens a round on
+     * every card on duty, so a morning card is still on duty at 14:00 and
+     * "covers the drawn shift" is true for nearly any afternoon round. Preferring
+     * the drawn shift then would erase the one case this column exists to
+     * record - a morning audit done in the afternoon.
+     *
+     * A backdated round takes the drawn shift, because "now" means nothing for
+     * a day that has already passed.
      */
     private function shiftInspectedBy(InspectionSession $session, RandomAudit $audit): string
     {
-        return $this->coversDrawnShift($session, $audit)
-            ? $audit->shift
-            : $audit->shiftForNow();
+        return $session->isBackdated() ? $audit->shift : $audit->shiftForNow();
     }
 }

@@ -96,3 +96,18 @@ it('refuses when no shift card is on duty at all', function () {
 
     expect(InspectionSession::count())->toBe(0);
 });
+
+// Final review, Critical: start() opens the round on every card on duty, so a
+// morning card still on duty at 14:00 made the round "cover" the drawn shift
+// and actual_shift collapsed back onto it - the flagship case left no evidence.
+it('records the clock window of a morning audit carried out in the afternoon', function () {
+    Carbon::setTestNow('2026-12-08 14:00:00');
+
+    $this->actingAs($this->supervisor)->post(route('audits.start', $this->audit))->assertRedirect();
+
+    $audit = $this->audit->refresh();
+
+    expect(InspectionSession::latest('id')->first()->random_audit_id)->toBe($audit->id)
+        ->and($audit->actual_shift)->toBe('afternoon')
+        ->and($audit->shift)->toBe('morning');
+});

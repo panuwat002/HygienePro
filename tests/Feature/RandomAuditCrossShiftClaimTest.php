@@ -84,10 +84,35 @@ it('does not let a backdated round claim through the cross-shift path', function
         ->and($session->refresh()->random_audit_id)->toBeNull();
 });
 
-it('records the drawn shift when the round covers it', function () {
+// The fixture above is a single-card round, a shape start() never produces
+// (it opens on every on-duty card). What matters is the clock: the window the
+// round ran in is recorded, even when the drawn shift's card is on duty too.
+it('records the window it ran in, which is the drawn shift only when the clock agrees', function () {
+    Carbon::setTestNow('2026-12-08 09:00:00');
+
     $this->service->startSession($this->supervisor, $this->dept->id, 'area', false, 'custom_' . $this->morning->id, false, null);
 
     expect($this->audit->refresh()->actual_shift)->toBe('morning');
+});
+
+it('records the afternoon window for a morning-card round run at 14:00', function () {
+    $this->service->startSession($this->supervisor, $this->dept->id, 'area', false, 'custom_' . $this->morning->id, false, null);
+
+    expect($this->audit->refresh()->actual_shift)->toBe('afternoon');
+});
+
+it('records the drawn shift for a backdated round, where "now" means nothing', function () {
+    $old = RandomAudit::factory()->create([
+        'department_id' => $this->dept->id, 'audit_date' => '2026-12-02',
+        'shift' => 'morning', 'status' => RandomAudit::MISSED,
+    ]);
+
+    $this->service->startSession(
+        $this->supervisor, $this->dept->id, 'area', false, 'custom_' . $this->morning->id, true, null,
+        '2026-12-02', 'ได้รับตารางกะจากฝ่ายผลิตล่าช้า'
+    );
+
+    expect($old->refresh()->actual_shift)->toBe('morning');
 });
 
 it('records the clock window when the round crosses shifts', function () {
