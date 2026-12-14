@@ -54,8 +54,14 @@ it('does not tell a supervisor still inside the drawn shift that it has gone by'
     $this->audit->update(['shift' => 'afternoon']);
     $audits = RandomAudit::with('department')->get();
 
-    expect((new PendingRandomAuditLineNotification($audits))->toLine(null))
-        ->not->toContain('ผ่านไปแล้ว');
+    $line = (new PendingRandomAuditLineNotification($audits))->toLine(null);
+
+    // Not vacuous: an empty message would also lack the phrase, so first prove
+    // the audit was found and named.
+    expect($audits)->toHaveCount(1)
+        ->and($line)->not->toBe('')
+        ->and($line)->toContain($this->dept->dept_name)
+        ->and($line)->not->toContain('ผ่านไปแล้ว');
 });
 
 it('sends nothing at all when every audit has been completed', function () {
