@@ -166,3 +166,17 @@ it('says nothing about the actual shift for rows recorded before the column exis
     $this->actingAs($this->head)->get(route('audits.index'))
         ->assertDontSee('ข้ามกะ')->assertDontSee('ตรวจจริง:');
 });
+
+it('shows a level-4 user with no department no audits rather than every department\'s', function () {
+    auditFor($this->production);
+    auditFor($this->packing);
+    $homeless = User::create([
+        'name' => 'No Dept', 'email' => 'nodept@example.com',
+        'password' => bcrypt('password'), 'role' => 'supervisor', 'level' => 4,
+        'department_id' => null,
+    ]);
+
+    $response = $this->actingAs($homeless)->get(route('audits.index'))->assertOk();
+
+    expect($response->viewData('audits'))->toHaveCount(0);
+});

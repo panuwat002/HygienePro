@@ -43,8 +43,12 @@ class RandomAuditRecipients
             if ($user->isAdmin() || $user->hasGlobalVisibility()) {
                 $visible = $audits;
             } else {
-                $ids = Department::where('id', $user->department_id)
-                    ->orWhere('parent_department_id', $user->department_id)
+                // scopedDepartmentId() is 0 for a user with no department: a
+                // null binding would compile to "parent_department_id IS NULL"
+                // and match every top-level department.
+                $own = $user->scopedDepartmentId();
+                $ids = Department::where('id', $own)
+                    ->orWhere('parent_department_id', $own)
                     ->pluck('id');
                 $visible = $audits->whereIn('department_id', $ids);
             }

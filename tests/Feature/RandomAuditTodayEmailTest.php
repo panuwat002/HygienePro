@@ -136,3 +136,17 @@ it('keeps the preference when the settings page is saved', function () {
 
     expect($this->supervisor->fresh()->wantsEmailFor('email_random_audit'))->toBeTrue();
 });
+
+it('mails nothing to a level-4 user with no department rather than treating them as every department', function () {
+    Mail::fake();
+    // department_id is optional on the user form. A null binding compiles to
+    // "parent_department_id IS NULL", which matches every top-level department.
+    $homeless = User::create([
+        'name' => 'No Dept', 'email' => 'nodept@example.com', 'password' => bcrypt('x'),
+        'role' => 'supervisor', 'level' => 4, 'department_id' => null,
+    ]);
+
+    $this->artisan('audit:notify-today')->assertSuccessful();
+
+    Mail::assertNotSent(RandomAuditTodayReport::class, fn ($mail) => $mail->hasTo($homeless->email));
+});

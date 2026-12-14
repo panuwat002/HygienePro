@@ -32,8 +32,11 @@ class RandomAuditController extends Controller
         // An isolated user sees their own department's audits and those of any
         // sub-department under it - ห้องแคะ's audit is Production's business.
         if (! $user->isAdmin() && ! $user->hasGlobalVisibility()) {
-            $visible = Department::where('id', $user->department_id)
-                ->orWhere('parent_department_id', $user->department_id)
+            // scopedDepartmentId() is 0 for a user with no department; a null
+            // binding would match every top-level department (IS NULL).
+            $own = $user->scopedDepartmentId();
+            $visible = Department::where('id', $own)
+                ->orWhere('parent_department_id', $own)
                 ->pluck('id');
 
             $query->whereIn('department_id', $visible);
