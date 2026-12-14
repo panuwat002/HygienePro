@@ -76,7 +76,19 @@
                                 @endif
                             </td>
                             <td class="fw-semibold">{{ $audit->department->dept_name ?? '—' }}</td>
-                            <td>{{ $audit->shift_label }}</td>
+                            <td>
+                                {{ $audit->shift_label }}
+                                {{-- NULL means "no information" (rows from before the column
+                                     existed, or never opened), not "drawn shift" - so say
+                                     nothing unless a shift was recorded and it differs. --}}
+                                @if($audit->actual_shift !== null && $audit->actual_shift !== $audit->shift)
+                                    @php $cross = $badges[\App\Models\RandomAudit::IN_PROGRESS][1]; @endphp
+                                    <div class="small text-nowrap">
+                                        ตรวจจริง: {{ $audit->actual_shift_label }}
+                                        <span class="badge bg-{{ $cross }}-subtle text-{{ $cross }}-emphasis border border-{{ $cross }}-subtle ms-1">ข้ามกะ</span>
+                                    </div>
+                                @endif
+                            </td>
                             <td class="text-center">{{ $audit->sample_size }}</td>
                             <td class="text-nowrap">
                                 <span class="badge bg-{{ $colour }}-subtle text-{{ $colour }}-emphasis border border-{{ $colour }}-subtle">

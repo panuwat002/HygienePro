@@ -132,3 +132,37 @@ it('flags an audit whose day has gone by as overdue without changing it', functi
     expect($response->viewData('audits')->first()->is_overdue)->toBeTrue()
         ->and($stale->refresh()->status)->toBe(RandomAudit::PENDING);
 });
+
+/**
+ * An audit may now be carried out at any time of day. The schedule page has
+ * to keep "inspected on the shift we drew" apart from "inspected at another
+ * time", or the record quietly loses that distinction.
+ */
+it('shows the window actually inspected beside the drawn shift when they differ', function () {
+    RandomAudit::factory()->create([
+        'department_id' => $this->production->id, 'shift' => 'morning',
+        'actual_shift' => 'afternoon', 'status' => RandomAudit::COMPLETED,
+    ]);
+
+    $this->actingAs($this->head)->get(route('audits.index'))
+        ->assertSee('ตรวจจริง: กะบ่าย')->assertSee('ข้ามกะ');
+});
+
+it('does not claim a cross-shift round when the shifts match', function () {
+    RandomAudit::factory()->create([
+        'department_id' => $this->production->id, 'shift' => 'morning',
+        'actual_shift' => 'morning', 'status' => RandomAudit::COMPLETED,
+    ]);
+
+    $this->actingAs($this->head)->get(route('audits.index'))->assertDontSee('ข้ามกะ');
+});
+
+it('says nothing about the actual shift for rows recorded before the column existed', function () {
+    RandomAudit::factory()->create([
+        'department_id' => $this->production->id, 'shift' => 'morning',
+        'actual_shift' => null, 'status' => RandomAudit::COMPLETED,
+    ]);
+
+    $this->actingAs($this->head)->get(route('audits.index'))
+        ->assertDontSee('ข้ามกะ')->assertDontSee('ตรวจจริง:');
+});
