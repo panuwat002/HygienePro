@@ -13,9 +13,20 @@ use Illuminate\Support\Collection;
  * per-recipient filtering, so the rule lives here once. Eligibility is the
  * rule RandomAuditLoop applies to whoever may satisfy an audit (level >=
  * MIN_LEVEL, or admin) narrowed to those the audits.start route lets through
- * (can:inspect - QA, or admin; design 6.7); scope is the one RandomAuditController::index() uses
- * (admin / global visibility see every department, anyone else sees their own
- * department plus its sub-departments).
+ * (can:inspect - QA, or admin; design 6.7); scope is the one
+ * RandomAuditController::index() uses (admin / global visibility see every
+ * department, anyone else sees their own department plus its sub-departments).
+ *
+ * The scope branch is currently unreachable, and deliberately kept. can:inspect
+ * is QA-or-admin, and hasGlobalVisibility() is true for both, so every user who
+ * gets past the gate takes the global path. It is kept because the gate is the
+ * part that may change: design 6.7 originally meant a level-4 production head to
+ * receive their own department's audits and not the whole factory, and that was
+ * dropped only because such a user cannot open the round (403). If the decision
+ * is revisited and non-QA heads are told again - for information rather than to
+ * act - this is the code that has to be right, and it has already been got wrong
+ * once: a null department id compiles to "IS NULL" and matched every top-level
+ * department. Deleting it would mean writing that bug a third time.
  *
  * Channel preferences (email opt-out, having an address) are the caller's
  * business - this only answers "who, and about what".
