@@ -87,3 +87,34 @@ it('does not offer the personnel button to a department head who cannot open the
     // ...and the route really would have refused them.
     $this->actingAs($head)->post(route('audits.start', $this->audit))->assertForbidden();
 });
+
+// The card, the weekly page and the 07:30 email must agree: a parent
+// department's head is shown its sub-departments' audits.
+it('shows a parent department\'s head the audits drawn on its sub-departments', function () {
+    Carbon::setTestNow('2026-12-08 09:00:00');
+    // The factory default is global visibility, which would see everything.
+    $this->dept->update(['visibility_type' => 'isolated']);
+    $sub = Department::factory()->create(['dept_name' => 'ห้องแคะ', 'parent_department_id' => $this->dept->id]);
+    $other = Department::factory()->create(['dept_name' => 'คลังสินค้าทดสอบ']);
+    RandomAudit::factory()->create(['department_id' => $sub->id, 'audit_date' => '2026-12-08', 'shift' => 'morning', 'status' => RandomAudit::PENDING]);
+    RandomAudit::factory()->create(['department_id' => $other->id, 'audit_date' => '2026-12-08', 'shift' => 'morning', 'status' => RandomAudit::PENDING]);
+    $head = User::create([
+        'name' => 'PD Head', 'email' => 'pd@example.com', 'password' => bcrypt('x'),
+        'role' => 'supervisor', 'level' => 4, 'department_id' => $this->dept->id,
+    ]);
+
+    $this->actingAs($head)->get('/dashboard')
+        ->assertSee('ห้องแคะ')
+        ->assertDontSee('คลังสินค้าทดสอบ');
+});
+
+it('shows a departmentless level-4 user nothing rather than every top-level department', function () {
+    Carbon::setTestNow('2026-12-08 09:00:00');
+    $this->audit->department->update(['dept_name' => 'แผนกที่ต้องไม่โผล่']);
+    $homeless = User::create([
+        'name' => 'No Dept', 'email' => 'nodept@example.com', 'password' => bcrypt('x'),
+        'role' => 'supervisor', 'level' => 4, 'department_id' => null,
+    ]);
+
+    $this->actingAs($homeless)->get('/dashboard')->assertDontSee('แผนกที่ต้องไม่โผล่');
+});

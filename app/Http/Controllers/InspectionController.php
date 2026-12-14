@@ -332,7 +332,13 @@ class InspectionController extends Controller
                     ->open();
                 
                 if (!$isAdmin && !$hasGlobal) {
-                    $auditQuery->where('department_id', $deptId);
+                    // Own department plus its sub-departments, as the weekly page and
+                    // the 07:30 email do. scopedDepartmentId() is 0 for a user with no
+                    // department; a null binding would compile to
+                    // "parent_department_id IS NULL" and match every top-level one.
+                    $own = (int) ($deptId ?? 0);
+                    $auditQuery->whereIn('department_id',
+                        \App\Models\Department::where('id', $own)->orWhere('parent_department_id', $own)->pluck('id'));
                 }
                 
                 return $auditQuery->get();
