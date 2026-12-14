@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\InspectionSession;
 use App\Models\RandomAudit;
+use App\Models\Shift;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -175,11 +176,31 @@ class RandomAuditLoop
             return true;
         }
 
-        $types = collect($session->getResolvedShifts()['shifts'])
+        $resolved = $session->getResolvedShifts();
+
+        $types = collect($resolved['shifts'])
             ->pluck('shift_type')
             ->filter()
             ->all();
 
-        return in_array($audit->shiftType(), $types, true);
+        if (in_array($audit->shiftType(), $types, true)) {
+            return true;
+        }
+
+        // An audit can be answered at any time of day, by a round on whichever
+        // shift is on duty right now. That relaxation is only for a round the
+        // supervisor opened on purpose as a sampling round: the drawn shift
+        // used to be the accidental guard, and without this condition the
+        // department's own routine daily round (any level-4 supervisor
+        // qualifies) would close the very audit that exists to cross-check it.
+        // A backdated round is excluded because "on duty now" is meaningless
+        // for a day that has already passed.
+        if ($session->is_sampling !== true || $session->isBackdated()) {
+            return false;
+        }
+
+        $onDuty = Shift::onDutyAt($audit->department_id)->pluck('id')->all();
+
+        return array_intersect($resolved['shift_ids'], $onDuty) !== [];
     }
 }
