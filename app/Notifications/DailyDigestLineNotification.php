@@ -7,10 +7,13 @@ use Illuminate\Notifications\Notification;
 use App\Channels\LineMessagingChannel;
 use App\Models\CorrectiveAction;
 use App\Models\InspectionLog;
+use App\Models\RandomAudit;
 
 class DailyDigestLineNotification extends Notification
 {
     use Queueable;
+
+    private const MAX_AUDITS_LISTED = 5;
 
     public function via($notifiable)
     {
@@ -32,7 +35,9 @@ class DailyDigestLineNotification extends Notification
         $message .= "อรุณสวัสดิ์ครับ! วันนี้เรามีสถานะงานที่ต้องติดตามดังนี้:\n\n";
         
         $message .= "🔥 งานด่วนที่ต้องรีบจัดการ:\n";
-        $message .= "🚨 CAR ที่เลยกำหนด (Overdue): {$overdueCars} ใบ\n\n";
+        $message .= "🚨 CAR ที่เลยกำหนด (Overdue): {$overdueCars} ใบ\n";
+        $message .= $this->todaysAuditsSection();
+        $message .= "\n";
         
         $message .= "📋 งานที่อยู่ระหว่างดำเนินการ:\n";
         $message .= "⚠️ CAR ที่ยังเปิดอยู่: {$openCars} ใบ\n";
@@ -43,5 +48,32 @@ class DailyDigestLineNotification extends Notification
         $message .= "👉 เข้าสู่ระบบ: " . config('app.url');
 
         return $message;
+    }
+
+    /**
+     * Factory-wide list of today's open random audits. Returns '' when there
+     * are none: this digest goes out daily, and a "0 แผนก" line is what trains
+     * people to stop reading it.
+     */
+    private function todaysAuditsSection(): string
+    {
+        $audits = RandomAudit::with('department')->forBusinessDate()->open()->get();
+
+        if ($audits->isEmpty()) {
+            return '';
+        }
+
+        $section = "🔍 ภารกิจสุ่มตรวจวันนี้: {$audits->count()} แผนก\n";
+
+        foreach ($audits->take(self::MAX_AUDITS_LISTED) as $audit) {
+            $section .= "  • {$audit->department?->dept_name} ({$audit->shift_label})\n";
+        }
+
+        $rest = $audits->count() - self::MAX_AUDITS_LISTED;
+        if ($rest > 0) {
+            $section .= "  และอีก {$rest} แผนก\n";
+        }
+
+        return $section;
     }
 }
