@@ -104,21 +104,35 @@ class RandomAuditController extends Controller
         }
 
         // A personnel round must name the shift cards, never a generic key -
-        // 'morning' spans every morning shift at once. Translate the audit's
-        // shift into the cards of that type, which is the step a person doing
-        // this by hand had to get right without being told.
-        $shiftKeys = \App\Models\Shift::query()
-            ->where('shift_type', $audit->shiftType())
-            ->when($audit->department_id, fn ($q) => $q
-                ->where(fn ($w) => $w->whereNull('department_id')->orWhere('department_id', $audit->department_id)))
+        // 'morning' spans every morning shift at once. The shifts table holds
+        // dozens of overlapping 9-hour cards, so "the cards of the drawn type"
+        // is the wrong crew at most hours. Sample from the cards that are on
+        // duty right now, whatever their label, so the people inspected are
+        // the people actually standing on the floor.
+        $shiftKeys = \App\Models\Shift::onDutyAt($audit->department_id)
             ->pluck('id')
             ->map(fn ($id) => 'custom_' . $id)
             ->implode(',');
 
         if ($shiftKeys === '') {
             return back()->with('error',
-                'ไม่พบกะ "' . $audit->shift_label . '" ในข้อมูลหลักของแผนกนี้ จึงเปิดรอบตรวจให้ไม่ได้ '
-                . 'กรุณาตรวจสอบตารางกะที่เมนูข้อมูลหลัก');
+                'ขณะนี้ไม่มีกะใดปฏิบัติงานอยู่ในแผนกนี้ จึงเปิดรอบสุ่มตรวจให้ไม่ได้ '
+                . 'กรุณาลองใหม่ในเวลาทำการ');
+        }
+
+        // A round with nobody to draw would finish having inspected no one and
+        // still mark the audit ตรวจแล้ว. Ask the roster the round itself will
+        // use (schedule for the day first, then default shift) before opening.
+        $probe = new \App\Models\InspectionSession([
+            'department_id' => $audit->department_id,
+            'shift' => $shiftKeys,
+            'inspection_date' => $audit->audit_date,
+        ]);
+
+        if ($probe->getTargetEmployees()->isEmpty()) {
+            return back()->with('error',
+                'ขณะนี้ไม่มีพนักงานลงกะในแผนกนี้ จึงเปิดรอบสุ่มตรวจให้ไม่ได้ '
+                . 'กรุณาตรวจสอบตารางกะของพนักงาน หรือลองใหม่เมื่อมีผู้ปฏิบัติงาน');
         }
 
         try {
@@ -145,6 +159,10 @@ class RandomAuditController extends Controller
         }
 
         return redirect()->route('inspection.browse', $session->id)
-            ->with('success', 'เริ่มภารกิจสุ่มตรวจแล้ว — สุ่มพนักงาน ' . ($audit->sample_size ?: '-') . ' คน จาก' . $audit->shift_label);
+            ->with('success', 'เริ่มภารกิจสุ่มตรวจแล้ว — สุ่มพนักงาน ' . ($audit->sample_size ?: '-') . ' คน จาก' . $audit->shift_label
+                . ($audit->isCrossShiftNow()
+                    ? ' (ภารกิจสุ่มได้' . $audit->shift_label . ' แต่ขณะนี้เป็นช่วง' . RandomAudit::labelForShiftKey($audit->shiftForNow())
+                        . ' จึงสุ่มจากพนักงานที่ปฏิบัติงานอยู่ตอนนี้)'
+                    : ''));
     }
 }
