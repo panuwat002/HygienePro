@@ -37,6 +37,10 @@ Schedule::command('audit:generate')->weeklyOn(1, '01:00');
 // จะตัดรอบดึกทิ้งทั้งที่เขายังทำอยู่
 Schedule::command('audit:close-missed')->dailyAt('07:00');
 
+// แจ้งภารกิจของวันนี้ทางอีเมล — ต้องหลัง 07:00 เพราะ close-missed ต้องปิดของเมื่อวานก่อน
+// ไม่งั้นรายการค้างของเมื่อวานจะปนมากับของวันนี้ (และ 06:00-07:00 ยังนับเป็นวันของเมื่อวานอยู่)
+Schedule::command('audit:notify-today')->dailyAt('07:30');
+
 // ระบบล้างข้อมูลเก่าที่ไม่ได้ใช้งาน (Prunable Models) ประจำวัน
 Schedule::command('model:prune')->dailyAt('02:00');
 

@@ -167,6 +167,19 @@
                                 </div>
                             </div>
 
+                            <div class="setting-item d-flex justify-content-between align-items-center py-3 border-bottom">
+                                <div class="pe-3">
+                                    <div class="d-flex align-items-center mb-1">
+                                        <h6 class="fw-bold text-danger mb-0 me-2">ภารกิจสุ่มตรวจวันนี้ (Random Audit)</h6>
+                                        <span class="badge bg-danger rounded-pill" style="font-size: 0.65rem;">สำคัญ</span>
+                                    </div>
+                                    <span class="text-muted small">แจ้งเตือนตอนเช้าเมื่อระบบสุ่มภารกิจตรวจให้แผนกของคุณในวันนี้</span>
+                                </div>
+                                <div class="form-check form-switch form-switch-lg mb-0">
+                                    <input class="form-check-input shadow-sm cursor-pointer custom-switch-danger" type="checkbox" name="email_random_audit" id="email_random_audit" {{ $preferences['email_random_audit'] ? 'checked' : '' }}>
+                                </div>
+                            </div>
+
                             {{-- ถึงปิดอีเมลไว้ กระดิ่งในระบบก็ยังแจ้งอยู่ --}}
                             <div class="setting-item d-flex justify-content-between align-items-center py-3">
                                 <div class="pe-3">

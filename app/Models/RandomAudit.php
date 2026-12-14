@@ -156,6 +156,16 @@ class RandomAudit extends Model
     }
 
     /**
+     * Scope: audits scheduled for a business day (default: the current one).
+     * audit_date is a cast date, so an exact where() can miss rows - compare
+     * by date.
+     */
+    public function scopeForBusinessDate($query, ?string $date = null)
+    {
+        return $query->whereDate('audit_date', $date ?? self::currentBusinessDate());
+    }
+
+    /**
      * Scope: audits still waiting on somebody - not yet completed or missed.
      */
     public function scopeOpen($query)

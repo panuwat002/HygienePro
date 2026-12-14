@@ -84,6 +84,7 @@ class User extends Authenticatable
             'email_car_closed' => true,
             'email_car_overdue' => true,
             'email_awaiting_approval' => true,
+            'email_random_audit' => true,
         ];
 
         // If the user has specifically configured it, use their setting
