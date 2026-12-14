@@ -64,14 +64,24 @@
                                             <i class="bi bi-clock me-1"></i>{{ $audit->shift_label }}
                                             <span class="mx-1">•</span>
                                             <i class="bi bi-people me-1"></i>สุ่ม {{ $audit->sample_size }} คน
+                                            @if($audit->isCrossShiftNow())
+                                                <span class="mx-1">•</span>
+                                                <span class="text-warning-emphasis">เลยกะที่สุ่มได้แล้ว → ตรวจคนที่ปฏิบัติงานอยู่ขณะนี้ได้</span>
+                                            @endif
                                         </small>
                                     </div>
                                 </div>
                                 
                                 <div class="d-flex flex-wrap gap-2 ms-md-auto">
-                                    <a href="{{ route('inspection.dashboard', 'personnel') }}?is_sampling=1" class="btn btn-sm rounded-pill px-3 shadow-sm fw-bold text-primary bg-primary bg-opacity-10 border-0 btn-hover-primary">
-                                        <i class="bi bi-people-fill me-1"></i>ตรวจพนักงาน
-                                    </a>
+                                    {{-- Goes through the audit so the round is linked to it; the machine and
+                                         area buttons stay generic until start() can open those rounds. --}}
+                                    <form action="{{ route('audits.start', $audit) }}" method="POST" class="d-inline-block"
+                                          onsubmit="return confirm('เริ่มภารกิจสุ่มตรวจของ {{ $audit->department->dept_name ?? '' }} {{ $audit->shift_label }}? ระบบจะสุ่มพนักงาน {{ $audit->sample_size }} คนให้อัตโนมัติ');">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm rounded-pill px-3 shadow-sm fw-bold text-primary bg-primary bg-opacity-10 border-0 btn-hover-primary">
+                                            <i class="bi bi-people-fill me-1"></i>ตรวจพนักงาน
+                                        </button>
+                                    </form>
                                     <a href="{{ route('inspection.dashboard', 'machine') }}?is_sampling=1" class="btn btn-sm rounded-pill px-3 shadow-sm fw-bold text-info bg-info bg-opacity-10 border-0 btn-hover-info">
                                         <i class="bi bi-gear-wide-connected me-1"></i>ตรวจเครื่องจักร
                                     </a>
