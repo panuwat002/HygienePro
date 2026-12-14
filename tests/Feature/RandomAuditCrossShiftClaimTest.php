@@ -83,3 +83,21 @@ it('does not let a backdated round claim through the cross-shift path', function
     expect($old->refresh()->status)->toBe(RandomAudit::MISSED)
         ->and($session->refresh()->random_audit_id)->toBeNull();
 });
+
+it('records the drawn shift when the round covers it', function () {
+    $this->service->startSession($this->supervisor, $this->dept->id, 'area', false, 'custom_' . $this->morning->id, false, null);
+
+    expect($this->audit->refresh()->actual_shift)->toBe('morning');
+});
+
+it('records the clock window when the round crosses shifts', function () {
+    $this->service->startSession($this->supervisor, $this->dept->id, 'area', false, 'custom_' . $this->afternoon->id, true, null);
+
+    expect($this->audit->refresh()->actual_shift)->toBe('afternoon');
+});
+
+it('does not auto-close a cross-shift round the moment it opens', function () {
+    $session = $this->service->startSession($this->supervisor, $this->dept->id, 'area', false, 'custom_' . $this->afternoon->id, true, null);
+
+    expect($this->service->isStale($session))->toBeFalse();
+});

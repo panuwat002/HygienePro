@@ -86,6 +86,10 @@ class RandomAuditLoop
                 // Kept from the first attempt: when the department was first
                 // visited is the fact, not when somebody restarted the round.
                 'started_at' => $audit->started_at ?? now(),
+                // Unlike started_at this is overwritten on purpose: a fresh
+                // round taking over an abandoned one is the evidence now, and
+                // its clock window is the one that counts.
+                'actual_shift' => $this->shiftInspectedBy($session, $audit),
             ]);
 
             $session->update([
@@ -159,7 +163,7 @@ class RandomAuditLoop
     }
 
     /**
-     * Does this round cover the shift the audit asked for?
+     * Does this round cover the shift the audit was DRAWN for?
      *
      * A personnel round names shifts by key ('custom_11,custom_12'); an area or
      * machine round names one of 'morning'/'afternoon'/'night'. The audit only
@@ -168,7 +172,7 @@ class RandomAuditLoop
      * checked first, which is what still matches when the shifts table holds
      * no row of that type at all.
      */
-    private function coversShift(InspectionSession $session, RandomAudit $audit): bool
+    private function coversDrawnShift(InspectionSession $session, RandomAudit $audit): bool
     {
         $tokens = array_filter(array_map('trim', explode(',', (string) $session->shift)));
 
@@ -183,7 +187,16 @@ class RandomAuditLoop
             ->filter()
             ->all();
 
-        if (in_array($audit->shiftType(), $types, true)) {
+        return in_array($audit->shiftType(), $types, true);
+    }
+
+    /**
+     * Does this round cover the shift the audit asked for - at all, by either
+     * the shift it was drawn for or the one on duty right now?
+     */
+    private function coversShift(InspectionSession $session, RandomAudit $audit): bool
+    {
+        if ($this->coversDrawnShift($session, $audit)) {
             return true;
         }
 
@@ -199,8 +212,20 @@ class RandomAuditLoop
             return false;
         }
 
+        $resolved = $session->getResolvedShifts();
         $onDuty = Shift::onDutyAt($audit->department_id)->pluck('id')->all();
 
         return array_intersect($resolved['shift_ids'], $onDuty) !== [];
+    }
+
+    /**
+     * The clock window the audit was actually carried out in: the drawn shift
+     * when the round covers it, otherwise whichever window it is right now.
+     */
+    private function shiftInspectedBy(InspectionSession $session, RandomAudit $audit): string
+    {
+        return $this->coversDrawnShift($session, $audit)
+            ? $audit->shift
+            : $audit->shiftForNow();
     }
 }
