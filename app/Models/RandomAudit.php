@@ -147,15 +147,6 @@ class RandomAudit extends Model
     }
 
     /**
-     * Scope: Get today's pending audits.
-     */
-    public function scopeTodayPending($query)
-    {
-        return $query->where('audit_date', now()->toDateString())
-                     ->where('status', 'pending');
-    }
-
-    /**
      * Scope: audits scheduled for a business day (default: the current one).
      * audit_date is a cast date, so an exact where() can miss rows - compare
      * by date.
