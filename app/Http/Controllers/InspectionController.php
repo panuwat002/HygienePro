@@ -324,7 +324,7 @@ class InspectionController extends Controller
                 // started still belongs on the card, shown as under way rather
                 // than as an untouched task.
                 $auditQuery = \App\Models\RandomAudit::with('department')
-                    ->where('audit_date', $today)
+                    ->whereDate('audit_date', $today)
                     ->open();
                 
                 if (!$isAdmin && !$hasGlobal) {

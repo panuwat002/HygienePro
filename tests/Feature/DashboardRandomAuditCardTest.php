@@ -5,7 +5,6 @@ use App\Models\RandomAudit;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 
 /**
  * The dashboard card used to send the supervisor to the generic inspection
@@ -31,11 +30,6 @@ beforeEach(function () {
         'shift' => 'morning',
         'status' => RandomAudit::PENDING,
     ]);
-
-    // The date cast writes '2026-12-08 00:00:00' on sqlite, which the
-    // controller's `where audit_date = '2026-12-08'` never matches (a MySQL
-    // date column truncates it). Store the bare date the way production does.
-    DB::table('random_audits')->where('id', $this->audit->id)->update(['audit_date' => '2026-12-08']);
 });
 
 afterEach(fn () => Carbon::setTestNow());
@@ -56,5 +50,6 @@ it('tells the supervisor the round will use whoever is on duty once the drawn sh
 it('says nothing about crossing shifts while the drawn shift is still the clock window', function () {
     Carbon::setTestNow('2026-12-08 09:00:00');
 
-    $this->actingAs($this->supervisor)->get('/dashboard')->assertDontSee('ตรวจคนที่ปฏิบัติงานอยู่ขณะนี้ได้');
+    $this->actingAs($this->supervisor)->get('/dashboard')->assertSee(route('audits.start', $this->audit), false)
+        ->assertDontSee('ตรวจคนที่ปฏิบัติงานอยู่ขณะนี้ได้');
 });
