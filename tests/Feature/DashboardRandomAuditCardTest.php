@@ -53,3 +53,21 @@ it('says nothing about crossing shifts while the drawn shift is still the clock 
     $this->actingAs($this->supervisor)->get('/dashboard')->assertSee(route('audits.start', $this->audit), false)
         ->assertDontSee('ตรวจคนที่ปฏิบัติงานอยู่ขณะนี้ได้');
 });
+
+// Final review: the card keyed on the calendar date, so between 00:00 and 06:00
+// it showed tomorrow's audit and hid the one still startable (design 9.2.5).
+it('shows the previous business day\'s audit in the small hours, not the next calendar day\'s', function () {
+    $this->audit->update(['audit_date' => '2026-12-08']);
+    $this->audit->department->update(['dept_name' => 'แผนกเมื่อวาน']);
+    $tomorrow = Department::factory()->create(['dept_name' => 'แผนกพรุ่งนี้']);
+    RandomAudit::factory()->create([
+        'department_id' => $tomorrow->id, 'audit_date' => '2026-12-09',
+        'shift' => 'morning', 'status' => RandomAudit::PENDING,
+    ]);
+
+    Carbon::setTestNow('2026-12-09 02:00:00');
+
+    $this->actingAs($this->supervisor)->get('/dashboard')
+        ->assertSee('แผนกเมื่อวาน')
+        ->assertDontSee('แผนกพรุ่งนี้');
+});

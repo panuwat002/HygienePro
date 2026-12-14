@@ -317,14 +317,18 @@ class InspectionController extends Controller
             $deptId = $user->department_id;
             
             $auditDeptId = (!$isAdmin && !$hasGlobal) ? $deptId : 'all';
-            $auditsCacheKey = "dashboard_random_audits_{$today}_{$auditDeptId}";
+            // The audit day runs 06:00 to 06:00 (design 9.2.5), so the card keys on
+            // the business date, not $today: between 00:00 and 06:00 it must still
+            // show yesterday's audit, which is the one start() will accept.
+            $auditDate = \App\Models\RandomAudit::currentBusinessDate();
+            $auditsCacheKey = "dashboard_random_audits_{$auditDate}_{$auditDeptId}";
             
-            $todayAudits = \Illuminate\Support\Facades\Cache::remember($auditsCacheKey, 60, function () use ($today, $isAdmin, $hasGlobal, $deptId) {
+            $todayAudits = \Illuminate\Support\Facades\Cache::remember($auditsCacheKey, 60, function () use ($auditDate, $isAdmin, $hasGlobal, $deptId) {
                 // open(), not status = 'pending': an audit somebody has already
                 // started still belongs on the card, shown as under way rather
                 // than as an untouched task.
                 $auditQuery = \App\Models\RandomAudit::with('department')
-                    ->whereDate('audit_date', $today)
+                    ->forBusinessDate($auditDate)
                     ->open();
                 
                 if (!$isAdmin && !$hasGlobal) {
