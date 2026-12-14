@@ -48,3 +48,6 @@ Schedule::command('model:prune')->dailyAt('02:00');
 Schedule::call(function () {
     \Illuminate\Support\Facades\DB::table('notifications')->where('created_at', '<=', now()->subMonth())->delete();
 })->dailyAt('02:30');
+
+// เตือนซ้ำตอนบ่ายเฉพาะภารกิจที่ยังไม่มีใครเริ่ม (pending) — คนที่เริ่มแล้วไม่ถูกตามซ้ำ
+Schedule::command('audit:remind-pending')->dailyAt('15:00');
