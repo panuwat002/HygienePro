@@ -307,8 +307,14 @@ class User extends Authenticatable
         // A work area split out of a department - ห้องแคะ under Production -
         // has no head of its own, so its parent's head answers for it.
         // One level only: covering a child is not covering the plant.
+        //
+        // scopedDepartmentId() is 0 for a user with no department, and
+        // department_id is optional on the user form. Binding the raw null
+        // made Laravel write "parent_department_id IS NULL", which every
+        // top-level department matches - so an unassigned supervisor answered
+        // for the whole plant. 0 matches nothing: fail closed.
         return Department::where('id', $departmentId)
-            ->where('parent_department_id', $this->department_id)
+            ->where('parent_department_id', $this->scopedDepartmentId())
             ->exists();
     }
 }

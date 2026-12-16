@@ -94,6 +94,31 @@ it('still refuses someone too junior to acknowledge', function () {
 });
 
 /**
+ * department_id is optional on the user form, so an account can exist with
+ * none. Binding a null straight into the query made Laravel write
+ * "parent_department_id IS NULL", which every top-level department matches -
+ * so a supervisor nobody had assigned a department answered for the whole
+ * plant. The same shape had already leaked the audit schedule and the audit
+ * mail (fixed in 5c57757); this was the last site carrying it.
+ *
+ * Two other things happened to stop it doing real damage - nothing passes a
+ * department id to the gate, and acknowledge() filters logs by a NOT NULL
+ * column - but neither is a permission rule, and neither would survive
+ * somebody changing their mind about either. The rule belongs here.
+ */
+it('refuses a user with no department rather than giving them every top-level one', function () {
+    $homeless = User::create([
+        'name' => 'No Dept', 'email' => 'nodept@example.com',
+        'password' => bcrypt('password'), 'role' => 'supervisor', 'level' => 4,
+        'department_id' => null,
+    ]);
+
+    expect($homeless->canAcknowledge($this->production->id))->toBeFalse()
+        ->and($homeless->canAcknowledge($this->qa->id))->toBeFalse()
+        ->and($homeless->canAcknowledge($this->pickingRoom->id))->toBeFalse();
+});
+
+/**
  * The department head is found by looking for a manager inside the department.
  * A sub-department usually has no user of its own, so the list would show a
  * blank where Production's head belongs - which reads as "nobody owns this".
