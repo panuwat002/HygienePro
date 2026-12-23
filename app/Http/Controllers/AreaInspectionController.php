@@ -686,6 +686,12 @@ class AreaInspectionController extends Controller
                             // Loop Engineering Fix: Overwrite existing log to no_production
                             $existingLog->update([
                                 'result' => 'no_production',
+                                // update() skips the creating() hook that
+                                // normally stamps recorded_by, so without this
+                                // the row kept the name of whoever saved it
+                                // first - and the dashboard blamed them for a
+                                // "ไม่มีผลิต" they did not press.
+                                'recorded_by' => Auth::id(),
                                 'inspected_at' => now(),
                                 'employee_id' => null,
                                 'correction_action' => null,
@@ -735,6 +741,7 @@ class AreaInspectionController extends Controller
                 if ($existingLog) {
                     $existingLog->update([
                         'result' => 'no_production',
+                        'recorded_by' => Auth::id(),
                         'inspected_at' => now(),
                         'employee_id' => null,
                         'correction_action' => null,

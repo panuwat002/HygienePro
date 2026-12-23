@@ -403,3 +403,115 @@ test('the machine dashboard ships the way out of งดใช้งานทั�
         ->assertSee('clear-no-production', false)
         ->assertSee('roomAllIdle', false);
 });
+
+// ---------------------------------------------------------------------------
+// Saying who closed the room out, and when
+//
+// A round is one per department, shift and day, and the system hands it to
+// whoever opens it next - so a room can be marked idle by somebody other than
+// the inspector now staring at the dashboard. That is why this reached us as
+// "ขึ้นงดผลิตเอง": the card gave no way to tell it was a colleague.
+// ---------------------------------------------------------------------------
+
+test('the card feed says who closed a room out as idle, and when', function () {
+    $machineSession = InspectionSession::create([
+        'department_id' => $this->deptPd->id,
+        'inspection_date' => now()->toDateString(),
+        'shift' => 'morning',
+        'inspector_id' => $this->staff->id,
+        'status' => 'in_progress',
+        'type' => 'machine',
+        'round' => 1,
+    ]);
+
+    $markedAt = now()->setTime(15, 31);
+    InspectionLog::create([
+        'session_id' => $machineSession->id,
+        'location_id' => $this->room->id,
+        'machine_id' => $this->machineA->id,
+        'checkpoint_id' => $this->machineCp->id,
+        'recorded_by' => $this->supervisor->id,
+        'result' => 'no_production',
+        'inspected_at' => $markedAt,
+    ]);
+
+    $this->actingAs($this->staff);
+
+    $response = $this->getJson(route('inspection.stats', [
+        'type' => 'machine',
+        'department' => $this->deptPd->id,
+    ]) . '?shift=morning');
+
+    $response->assertStatus(200);
+
+    $card = collect($response->json('locations'))->firstWhere('id', $this->room->id);
+
+    expect($card['no_production_by'])->toBe('QA Supervisor')
+        ->and($card['no_production_at'])->toBe($markedAt->format('d/m/Y H:i'));
+});
+
+test('a room nobody closed out carries no stamp', function () {
+    InspectionSession::create([
+        'department_id' => $this->deptPd->id,
+        'inspection_date' => now()->toDateString(),
+        'shift' => 'morning',
+        'inspector_id' => $this->staff->id,
+        'status' => 'in_progress',
+        'type' => 'machine',
+        'round' => 1,
+    ]);
+
+    $this->actingAs($this->staff);
+
+    $response = $this->getJson(route('inspection.stats', [
+        'type' => 'machine',
+        'department' => $this->deptPd->id,
+    ]) . '?shift=morning');
+
+    $card = collect($response->json('locations'))->firstWhere('id', $this->room->id);
+
+    expect($card['no_production_by'])->toBeNull()
+        ->and($card['no_production_at'])->toBeNull();
+});
+
+test('the stamp names whoever overwrote the room, not whoever opened the round', function () {
+    // The round belongs to staff. A supervisor presses "ไม่มีผลิต ทั้งห้อง"
+    // over work staff had already saved. The overwrite path uses update(),
+    // which skips the creating() hook that normally stamps recorded_by - so
+    // the row kept staff's name for an action staff did not take.
+    InspectionLog::create([
+        'session_id' => $this->session->id,
+        'location_id' => $this->room->id,
+        'machine_id' => $this->machineA->id,
+        'checkpoint_id' => $this->machineCp->id,
+        'recorded_by' => $this->staff->id,
+        'result' => 'pass',
+        'inspected_at' => now(),
+    ]);
+
+    $this->actingAs($this->supervisor);
+
+    $this->postJson(
+        route('inspection.area.bulk-no-production', [
+            'session' => $this->session->id,
+            'location' => $this->room->id,
+        ]),
+        ['targets_query' => "loc:{$this->room->id}"]
+    )->assertStatus(200);
+
+    $overwritten = InspectionLog::where('session_id', $this->session->id)
+        ->where('machine_id', $this->machineA->id)
+        ->first();
+
+    expect($overwritten->result)->toBe('no_production')
+        ->and($overwritten->recorded_by)->toBe($this->supervisor->id);
+});
+
+test('the machine dashboard draws the idle stamp on the card', function () {
+    $this->actingAs($this->staff);
+
+    $this->get(route('inspection.dashboard', 'machine'))
+        ->assertStatus(200)
+        ->assertSee('no_production_by', false)
+        ->assertSee('งดใช้งานโดย', false);
+});

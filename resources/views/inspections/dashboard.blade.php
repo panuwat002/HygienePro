@@ -1017,6 +1017,17 @@
                     }
                 }
 
+                // Who closed this room out as idle, and when. A round is shared
+                // across everyone on the department's shift, so without a name
+                // the badge looked to the inspector as though the room had set
+                // itself - which is exactly how this was reported.
+                const idleStamp = loc.no_production_by || loc.no_production_at
+                    ? `<div class="small text-muted mb-2 d-flex align-items-center">
+                           <i class="bi bi-person-dash me-1 text-secondary"></i>
+                           <span>งดใช้งานโดย ${escapeHtml(loc.no_production_by) || 'ไม่ทราบผู้บันทึก'}${loc.no_production_at ? ` · ${escapeHtml(loc.no_production_at)}` : ''}</span>
+                       </div>`
+                    : '';
+
                 const isCurrentShift = loc.is_current_shift || false;
                 const shiftValue = String(loc.id).replace('shift_', '');
                 
@@ -1067,7 +1078,7 @@
                                     <small class="text-muted fw-medium"><i class="bi bi-people-fill text-secondary opacity-75 me-1"></i> มีพนักงาน ${total} คน</small>
                                     <small class="${actuallyInspected > 0 ? 'text-success fw-bold' : 'text-muted fw-medium'}"><i class="bi bi-check-circle-fill me-1 ${actuallyInspected > 0 ? '' : 'text-secondary opacity-50'}"></i>ตรวจแล้ว ${actuallyInspected} คน${absentCount > 0 ? ` <span class="text-secondary fw-medium">· ไม่มาทำงาน ${absentCount} คน</span>` : ''}</small>
                                 </div>
-                            ` : areaSelectionHtml}
+                            ` : idleStamp + areaSelectionHtml}
                         </div>
                     </div>
                 </div>`;

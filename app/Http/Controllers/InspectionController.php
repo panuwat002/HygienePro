@@ -556,6 +556,40 @@ class InspectionController extends Controller
         ));
     }
 
+    /**
+     * Who closed each room out as "ไม่มีผลิต", and when.
+     *
+     * A round is one per department, shift and day, and startSession hands the
+     * open one to whoever opens it next - so a room can be marked idle by
+     * somebody other than the inspector now looking at the dashboard. With no
+     * name on the card that reached us as "ขึ้นงดผลิตเอง" (23 Dec 2026): the
+     * inspector had no way to tell a colleague had done it.
+     *
+     * Keyed by location_id. The most recent mark wins, because that is the
+     * action that put the room in the state being shown.
+     */
+    private function noProductionMarks(\Illuminate\Support\Collection $logs): array
+    {
+        $idle = $logs->where('result', 'no_production');
+        if ($idle->isEmpty()) {
+            return [];
+        }
+
+        $names = \App\Models\User::whereIn('id', $idle->pluck('recorded_by')->unique()->filter()->values())
+            ->pluck('name', 'id');
+
+        return $idle->groupBy('location_id')
+            ->map(function ($group) use ($names) {
+                $latest = $group->sortByDesc('inspected_at')->first();
+
+                return [
+                    'by' => $names[$latest->recorded_by] ?? null,
+                    'at' => $latest->inspected_at?->format('d/m/Y H:i'),
+                ];
+            })
+            ->all();
+    }
+
     public function getDepartmentStats($type, $department, Request $request)
     {
         try {
@@ -800,6 +834,7 @@ class InspectionController extends Controller
             $inspectedMachineIds = [];
             $noProductionLocationIds = [];
             $noProductionMachineIds = [];
+            $noProductionMarks = [];
 
             if ($department !== 'all' && $session) {
                 $logs = InspectionLog::where('session_id', $session->id)->get();
@@ -811,6 +846,7 @@ class InspectionController extends Controller
                     
                     $noProductionLocationIds = $logs->whereNull('machine_id')->where('result', 'no_production')->pluck('location_id')->unique()->filter()->values()->toArray();
                     $noProductionMachineIds = $logs->whereNotNull('machine_id')->where('result', 'no_production')->pluck('machine_id')->unique()->filter()->values()->toArray();
+                    $noProductionMarks = $this->noProductionMarks($logs);
                 }
             } else if ($department === 'all' && !empty($sessionIds)) {
                 $logs = InspectionLog::whereIn('session_id', $sessionIds)->get();
@@ -822,6 +858,7 @@ class InspectionController extends Controller
                     
                     $noProductionLocationIds = $logs->whereNull('machine_id')->where('result', 'no_production')->pluck('location_id')->unique()->filter()->values()->toArray();
                     $noProductionMachineIds = $logs->whereNotNull('machine_id')->where('result', 'no_production')->pluck('machine_id')->unique()->filter()->values()->toArray();
+                    $noProductionMarks = $this->noProductionMarks($logs);
                 }
             }
 
@@ -838,7 +875,7 @@ class InspectionController extends Controller
             }
 
             // 4. Map Inspection Data
-            $locations->transform(function ($loc) use ($inspectedEmployeeIds, $inspectedLocationIds, $inspectedMachineIds, $noProductionLocationIds, $noProductionMachineIds, $type, $employeeIdsByLocation) {
+            $locations->transform(function ($loc) use ($inspectedEmployeeIds, $inspectedLocationIds, $inspectedMachineIds, $noProductionLocationIds, $noProductionMachineIds, $noProductionMarks, $type, $employeeIdsByLocation) {
                 if ($type === 'personnel') {
                     $locEmployees = $employeeIdsByLocation->get($loc->id, []);
                     $loc->inspected_count = count(array_intersect($locEmployees, $inspectedEmployeeIds));
@@ -847,6 +884,13 @@ class InspectionController extends Controller
                     // For Area / Machine — both share the location list
                     $loc->inspected_count = in_array($loc->id, $inspectedLocationIds) ? 1 : 0;
                     $loc->is_no_production = in_array($loc->id, $noProductionLocationIds);
+
+                    // Who closed this room out, and when. Null on a room nobody
+                    // has touched - the card only draws the line when there is
+                    // a name to put on it.
+                    $mark = $noProductionMarks[$loc->id] ?? null;
+                    $loc->no_production_by = $mark['by'] ?? null;
+                    $loc->no_production_at = $mark['at'] ?? null;
 
                     // Legacy field: only area mode used to render the area checkbox based on
                     // this. Machine mode kept it false because it didn't surface area targets
