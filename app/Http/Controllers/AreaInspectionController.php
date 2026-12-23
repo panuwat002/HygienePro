@@ -896,9 +896,18 @@ class AreaInspectionController extends Controller
      * the room's area checkpoints or the running machines' already-saved logs.
      *
      * Rules:
-     *   - Skips loc: targets entirely (only touches machine: targets).
-     *   - Skips any machine that already has ANY log in this session.
+     *   - Handles loc: targets as the room's OWN area checkpoints only. It does
+     *     NOT cascade to the machines inside - that is storeBulkNoProduction's
+     *     job, and the whole point here is to leave running machines alone.
+     *   - Skips any machine, or any room area, that already has a log in this
+     *     session.
      *   - Same reclean-mode + supervisor-review guards as the other bulk endpoints.
+     *
+     * The loc: branch was missing until 23 Dec 2026. The checklist offers the
+     * quick "ไม่มีผลิต" radio on a room's area row just as it does on machines,
+     * and this endpoint silently dropped every non-machine target while still
+     * answering 200 "บันทึกเรียบร้อย" - so an inspector who closed out a room's
+     * floor was told it was recorded when nothing had been written.
      */
     public function storeBulkNoProductionRemainingMachines(Request $request, InspectionSession $session, $locationId)
     {
@@ -924,6 +933,7 @@ class AreaInspectionController extends Controller
 
         $targetArray = explode(',', $targetsQuery);
         $machinesTouched = 0;
+        $areasTouched = 0;
         $logsCreated = 0;
 
         DB::beginTransaction();
@@ -932,6 +942,48 @@ class AreaInspectionController extends Controller
                 $parts = explode(':', $t);
                 if (count($parts) !== 2) continue;
                 [$type, $id] = $parts;
+
+                if ($type === 'loc') {
+                    $loc = Location::find($id);
+                    if (!$loc || $loc->id != $locationId) continue;
+
+                    // Already recorded this round - leave the inspector's own
+                    // entry standing. machine_id null is what makes a log the
+                    // room's own, as opposed to one of its machines'.
+                    $alreadyTouched = InspectionLog::where('session_id', $session->id)
+                        ->where('location_id', $loc->id)
+                        ->whereNull('machine_id')
+                        ->exists();
+                    if ($alreadyTouched) continue;
+
+                    $areaCheckpoints = $loc->checkpoints()
+                        ->where('type', 'area')
+                        ->where('is_active', true)
+                        ->get();
+                    if ($areaCheckpoints->isEmpty()) continue;
+
+                    foreach ($areaCheckpoints as $cp) {
+                        InspectionLog::create([
+                            'session_id' => $session->id,
+                            'location_id' => $loc->id,
+                            'machine_id' => null,
+                            'checkpoint_id' => $cp->id,
+                            'employee_id' => null,
+                            'result' => 'no_production',
+                            'correction_action' => null,
+                            'inspected_at' => now(),
+                            'checkpoint_title_snapshot' => $cp->title,
+                            'dept_snapshot' => $session->department->dept_name,
+                            'verified_at' => null,
+                            'verifier_id' => null,
+                            'verification_status' => null,
+                            'verification_comment' => null,
+                        ]);
+                        $logsCreated++;
+                    }
+                    $areasTouched++;
+                    continue;
+                }
 
                 if ($type !== 'machine') continue;
 
@@ -975,11 +1027,94 @@ class AreaInspectionController extends Controller
             throw $e;
         }
 
+        // Say what was actually written. Reporting a flat success while every
+        // target was skipped is what let the area row fail in silence.
+        $parts = [];
+        if ($machinesTouched > 0) {
+            $parts[] = "{$machinesTouched} เครื่อง";
+        }
+        if ($areasTouched > 0) {
+            $parts[] = "พื้นที่ห้อง";
+        }
+        $message = empty($parts)
+            ? "ไม่มีรายการที่บันทึกได้ รายการที่เลือกถูกตรวจไปแล้วในรอบนี้"
+            : "บันทึก 'ไม่มีผลิต' ให้รายการที่ยังไม่ตรวจ: " . implode(' และ ', $parts) . " ({$logsCreated} จุดตรวจ)";
+
         return response()->json([
             'success' => true,
             'machines_marked' => $machinesTouched,
+            'areas_marked' => $areasTouched,
             'logs_created' => $logsCreated,
-            'message' => "บันทึก 'ไม่มีผลิต' ให้เครื่องจักรที่ยังไม่ตรวจ จำนวน {$machinesTouched} เครื่อง ({$logsCreated} จุดตรวจ)",
+            'message' => $message,
+        ]);
+    }
+
+    /**
+     * Undo "งดใช้งานทั้งหมด" for one room, so it can be inspected again.
+     *
+     * Reported from the floor on 23 Dec 2026: three rooms showed the badge and
+     * the inspector could not press anything. Once every target in a room
+     * carries a no_production log the dashboard draws each row with a disabled
+     * checkbox and no name attribute, so nothing can be submitted - and nothing
+     * on the dashboard took it back. The only way out was "เริ่มรอบใหม่", which
+     * discards the whole department's round for the sake of one room.
+     *
+     * Deleting the logs rather than rewriting them is deliberate: the dashboard
+     * reads "not yet inspected" as the ABSENCE of a log, so removal is what puts
+     * the checkboxes back.
+     *
+     * Only no_production rows go. A pass or a fail in the same room is real
+     * work and stays, as does anything a Supervisor has already looked at.
+     */
+    public function clearNoProduction(Request $request, InspectionSession $session, $locationId)
+    {
+        if (!$this->canManageSession($session)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized: not session owner or supervisor'], 403);
+        }
+
+        if ($session->isLocked()) {
+            return response()->json(['success' => false, 'message' => 'เซสชันนี้ถูกล็อคแล้ว ไม่สามารถแก้ไขได้'], 400);
+        }
+
+        // Same guard as the bulk writers: during a re-clean only the
+        // per-checkpoint save path may touch this round.
+        if ($session->status === 'completed' && $session->hasPendingRecleans()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'โหมด Re-clean แก้ไขได้เฉพาะรายการที่ถูกสั่งแก้เท่านั้น ไม่สามารถยกเลิก "ไม่มีผลิต" ได้',
+            ], 400);
+        }
+
+        // A row the Supervisor has already ruled on is part of their review.
+        // Withdrawing it here would erase that, so refuse the whole room and
+        // let them sort it out on the verification page.
+        $reviewedExists = InspectionLog::where('session_id', $session->id)
+            ->where('location_id', $locationId)
+            ->whereNotNull('verification_status')
+            ->exists();
+        if ($reviewedExists) {
+            return response()->json([
+                'success' => false,
+                'message' => 'มีรายการที่ Supervisor ตรวจแล้วในห้องนี้ ไม่สามารถยกเลิกสถานะ "ไม่มีผลิต" ได้',
+            ], 400);
+        }
+
+        $cleared = InspectionLog::where('session_id', $session->id)
+            ->where('location_id', $locationId)
+            ->where('result', 'no_production')
+            ->delete();
+
+        if ($cleared === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'ไม่พบรายการ "ไม่มีผลิต" ในห้องนี้',
+            ], 400);
+        }
+
+        return response()->json([
+            'success' => true,
+            'logs_cleared' => $cleared,
+            'message' => "ยกเลิกสถานะ \"ไม่มีผลิต\" แล้ว {$cleared} จุดตรวจ ห้องนี้กลับมาตรวจได้อีกครั้ง",
         ]);
     }
 

@@ -67,6 +67,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/inspection/area/{session}/{location}/bulk-no-production', [App\Http\Controllers\AreaInspectionController::class, 'storeBulkNoProduction'])->name('inspection.area.bulk-no-production');
             Route::post('/inspection/area/{session}/{location}/bulk-no-production-remaining', [App\Http\Controllers\AreaInspectionController::class, 'storeBulkNoProductionRemainingMachines'])->name('inspection.area.bulk-no-production-remaining');
             Route::post('/inspection/area/{session}/{location}/bulk-pass', [App\Http\Controllers\AreaInspectionController::class, 'storeBulkPass'])->name('inspection.area.bulk-pass');
+            Route::post('/inspection/area/{session}/{location}/clear-no-production', [App\Http\Controllers\AreaInspectionController::class, 'clearNoProduction'])->name('inspection.area.clear-no-production');
 
             Route::get('/inspection/session/{session}/scan', [InspectionController::class, 'scan'])->name('inspection.scan');
             Route::post('/inspection/session/{session}/bulk-pass', [InspectionController::class, 'bulkPassPersonnel'])->name('inspection.bulk-pass');

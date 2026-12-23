@@ -670,6 +670,9 @@
 
         // 2. Fetch Data Function
         let currentLocations = []; // Store locations globally for filtering
+        // The round the cards belong to. The "ยกเลิกงดใช้งาน" button on a room
+        // posts to a session-scoped route, so it cannot be drawn without this.
+        let currentSessionId = null;
 
         window.fetchStats = function fetchStats() {
             let deptId = 'all';
@@ -708,6 +711,7 @@
                 .then(data => {
                     if(data.success) {
                         currentLocations = data.locations || [];
+                        currentSessionId = data.session_id || null;
 
                         // Populate Location Filter (for Area/Machine)
                         if ('{{ $type }}' !== 'personnel' && locationFilter) {
@@ -994,6 +998,22 @@
                         areaSelectionHtml += `<div class="text-muted small ms-2 my-2 fw-medium"><i class="bi bi-check2-all text-success me-1"></i>ตรวจสอบครบทุกเครื่องแล้ว</div>`;
                     } else if (!loc.has_area_checkpoints) {
                         areaSelectionHtml += `<div class="text-muted small ms-2 my-2 fst-italic">ไม่มีเครื่องจักรในพื้นที่นี้</div>`;
+                    }
+
+                    // Way out of "งดใช้งานทั้งหมด". Offered only when EVERY machine in
+                    // the room is marked idle, because that is the state with no way
+                    // back: all rows render disabled, so there is nothing to tick and
+                    // nothing to submit. A room with even one live machine still has a
+                    // usable checkbox, so it does not need the escape hatch.
+                    const roomAllIdle = hasMachines && loc.machines.every(m => m.is_no_production);
+                    if (roomAllIdle && currentSessionId) {
+                        areaSelectionHtml += `
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-warning w-100 mt-2 rounded-3 fw-bold"
+                                    onclick="event.stopPropagation(); clearRoomNoProduction(${loc.id}, '${escapeHtml(loc.location_name).replace(/'/g, "\\'")}')">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i>ยกเลิก "งดใช้งาน" เพื่อกลับมาตรวจห้องนี้
+                            </button>
+                        `;
                     }
                 }
 
@@ -1331,6 +1351,67 @@
 
         window.updateSelectedTargetsInputs();
         applyPersonnelShiftGate();
+
+        /**
+         * Take a room back out of "งดใช้งานทั้งหมด".
+         *
+         * Reported 23 Dec 2026: once every target in a room carries a
+         * no_production log, each row renders as a disabled checkbox, so the
+         * inspector can expand the room, see the list, and still have nothing
+         * to press. Before this the only way out was "เริ่มรอบใหม่", which
+         * throws away the whole department's round over one room.
+         */
+        window.clearRoomNoProduction = async function(locationId, locationName) {
+            if (!currentSessionId) return;
+
+            const confirmed = await Swal.fire({
+                icon: 'question',
+                title: 'ยกเลิกสถานะ "งดใช้งาน"?',
+                html: `ระบบจะลบสถานะ <b>"ไม่มีผลิต"</b> ของทุกรายการใน <b>${locationName}</b> ` +
+                      `เพื่อให้กลับมาเลือกตรวจได้<br><br>` +
+                      `<small class="text-muted">รายการที่ตรวจไปแล้วจริง (ผ่าน / ไม่ผ่าน) จะไม่ถูกแตะต้อง</small>`,
+                showCancelButton: true,
+                confirmButtonText: '<i class="bi bi-arrow-counterclockwise"></i> ยืนยัน',
+                cancelButtonText: 'ยกเลิก',
+                confirmButtonColor: '#f59e0b',
+            });
+
+            if (!confirmed.isConfirmed) return;
+
+            try {
+                const res = await fetch(`{{ url('/inspection/area') }}/${currentSessionId}/${locationId}/clear-no-production`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+                    },
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || 'ไม่สามารถยกเลิกสถานะได้');
+                }
+
+                await Swal.fire({
+                    icon: 'success',
+                    title: 'เรียบร้อย',
+                    text: data.message,
+                    timer: 1800,
+                    showConfirmButton: false,
+                });
+
+                // Redraw from the server rather than patching the card: the
+                // badge, the row states and the remaining count all derive
+                // from the logs we just deleted.
+                if (typeof window.fetchStats === 'function') {
+                    window.fetchStats();
+                } else {
+                    window.location.reload();
+                }
+            } catch (e) {
+                Swal.fire('ข้อผิดพลาด', e.message || 'ไม่สามารถยกเลิกสถานะได้ กรุณาลองใหม่อีกครั้ง', 'error');
+            }
+        };
 
         window.toggleShift = function(shiftValue, locationId, cardElement) {
             const index = selectedShiftsArray.indexOf(shiftValue);

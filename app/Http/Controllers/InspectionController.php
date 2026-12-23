@@ -583,7 +583,14 @@ class InspectionController extends Controller
             // 1. Get locations and optionally machines
             $query = Location::query()
                 ->withCount(['checkpoints', 'machines'])
-                ->havingRaw('checkpoints_count > 0 OR machines_count > 0');
+                // "has at least one checkpoint or one machine", written as EXISTS
+                // rather than HAVING. MySQL tolerates a HAVING clause on a query
+                // with no GROUP BY; SQLite rejects it outright, which made this
+                // whole card feed impossible to cover with a test. EXISTS says the
+                // same thing on both, and the counts above still reach the payload.
+                ->where(function ($q) {
+                    $q->whereHas('checkpoints')->orWhereHas('machines');
+                });
             
             if ($type === 'machine') {
                 $query->whereHas('machines', function($q) {
@@ -773,6 +780,9 @@ class InspectionController extends Controller
                     'locations' => $shiftCards,
                     'shift' => $shiftStr,
                     'session_exists' => ($department !== 'all' ? !!$session : !empty($sessionIds)),
+                    // The card feed has to name its round: the dashboard's
+                    // "ยกเลิกงดใช้งาน" button posts to a session-scoped route.
+                    'session_id' => $session?->id,
                     'session_status' => $session ? $session->status : null,
                     'session_round' => $session ? $session->round : null,
                     // Drives the "ตรวจต่อ" button: a finished round the supervisor has not
@@ -875,6 +885,7 @@ class InspectionController extends Controller
                 'locations' => $locations,
                 'shift' => $shift,
                 'session_exists' => ($department !== 'all' ? !!$session : !empty($sessionIds)),
+                'session_id' => $session?->id,
                 'session_status' => $session ? $session->status : null,
                 'session_round' => $session ? $session->round : null,
                 'session_can_reopen' => $session ? $this->inspectionService->canReopen($session) : false,
