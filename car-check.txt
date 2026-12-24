@@ -1,0 +1,1 @@
+closed_total=9 | closed_never_resolved=1

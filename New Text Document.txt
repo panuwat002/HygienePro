@@ -1,0 +1,26 @@
+php artisan tinker --execute="echo App\Models\User::whereNull('department_id')->count();"
+
+php artisan tinker --execute="App\Models\User::with('department')->orderBy('id')->get()->each(fn($u) => print($u->id.' | '.$u->name.' | '.$u->role.' | '.($u->department->dept_name ?? '>>> ไม่มีแผนก 
+
+
+
+cd C:\Users\azure.ad\Documents\project\hygiene-checklist
+php artisan tinker --execute='echo "total=" . App\Models\RandomAudit::count() . " pending=" . App\Models\RandomAudit::where("status","pending")->count();'
+
+php artisan tinker --execute='print_r(App\Models\RandomAudit::orderBy("audit_date","desc")->limit(10)->get(["audit_date","department_id","shift","status"])->toArray());'
+
+Get-ScheduledTask | Where-Object { $_.TaskName -match 'hygiene|laravel|schedule' } | Select-Object TaskName, State
+
+
+
+cd /d C:\Users\azure.ad\Documents\project\hygiene-checklist
+C:\PHP\php.exe artisan migrate --force 2>nul
+C:\PHP\php.exe artisan audit:close-missed 2>nul
+C:\PHP\php.exe artisan audit:generate 2>nul
+C:\PHP\php.exe artisan optimize:clear 2>nul
+C:\PHP\php.exe artisan queue:restart 2>nul
+
+
+
+cd /d C:\Users\azure.ad\Documents\project\hygiene-checklist && C:\PHP\php.exe artisan migrate --force 2>nul && C:\PHP\php.exe artisan optimize:clear 2>nul
+

@@ -1,0 +1,52 @@
+total=6 | pending=6
+Array
+(
+    [0] => Array
+        (
+            [audit_date] => 2026-09-13T17:00:00.000000Z
+            [department_id] => 1
+            [shift] => afternoon
+            [status] => pending
+        )
+
+    [1] => Array
+        (
+            [audit_date] => 2026-09-13T17:00:00.000000Z
+            [department_id] => 2
+            [shift] => morning
+            [status] => pending
+        )
+
+    [2] => Array
+        (
+            [audit_date] => 2026-09-09T17:00:00.000000Z
+            [department_id] => 2
+            [shift] => afternoon
+            [status] => pending
+        )
+
+    [3] => Array
+        (
+            [audit_date] => 2026-09-07T17:00:00.000000Z
+            [department_id] => 1
+            [shift] => morning
+            [status] => pending
+        )
+
+    [4] => Array
+        (
+            [audit_date] => 2026-08-21T17:00:00.000000Z
+            [department_id] => 1
+            [shift] => afternoon
+            [status] => pending
+        )
+
+    [5] => Array
+        (
+            [audit_date] => 2026-08-20T17:00:00.000000Z
+            [department_id] => 2
+            [shift] => morning
+            [status] => pending
+        )
+
+)

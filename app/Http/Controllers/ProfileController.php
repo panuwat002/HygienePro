@@ -73,7 +73,25 @@ class ProfileController extends Controller
         }
 
         $user = $request->user();
-        
+
+        // Decode and check the drawn signature BEFORE anything is deleted. The
+        // old file used to go first, so a rejected payload left the user with
+        // signature_path pointing at a file that no longer existed.
+        $drawnBytes = null;
+        if (! $request->hasFile('signature_file')) {
+            $imageParts = explode(';base64,', (string) $request->input('signature_data'));
+            $drawnBytes = base64_decode($imageParts[1] ?? '', true);
+
+            // The data URI only CLAIMS to be a PNG; nothing checked that the
+            // bytes behind it were one, so any payload could be written into
+            // the webroot under a .png name. Check the signature itself.
+            if ($drawnBytes === false || ! str_starts_with($drawnBytes, "\x89PNG\r\n\x1a\n")) {
+                return back()->withErrors([
+                    'signature_data' => 'ไฟล์ลายเซ็นต์ไม่ถูกต้อง กรุณาวาดใหม่ หรืออัปโหลดไฟล์ .png',
+                ]);
+            }
+        }
+
         // Delete old signature if exists
         if ($user->signature_path && \Illuminate\Support\Facades\Storage::disk('public')->exists($user->signature_path)) {
             \Illuminate\Support\Facades\Storage::disk('public')->delete($user->signature_path);
@@ -81,22 +99,22 @@ class ProfileController extends Controller
 
         if ($request->hasFile('signature_file')) {
             $file = $request->file('signature_file');
-            $fileName = 'signature_' . $user->id . '_' . time() . '.' . $file->getClientOriginalExtension();
+
+            // The extension is ours to decide, never the client's. "mimes:png"
+            // above checks the file's CONTENT, so a real PNG sent under the name
+            // "pwn.html" passed and used to be stored as .html - and this folder
+            // is served straight out of the webroot, so Apache handed it back as
+            // text/html and any <script> hidden in the image's bytes ran on our
+            // own origin. Laravel blocks .php itself; .html, .htm and .svg were
+            // the way through. The content is a PNG, so the name says .png.
+            $fileName = 'signature_' . $user->id . '_' . time() . '.png';
             $path = $file->storeAs('signatures', $fileName, 'public');
         } else {
-            $base64Image = $request->input('signature_data');
-            // Remove the data URI scheme prefix
-            $imageParts = explode(';base64,', $base64Image);
-            $imageTypeAux = explode('image/', $imageParts[0]);
-            $imageType = $imageTypeAux[1];
-            $imageBase64 = base64_decode($imageParts[1]);
-
-            // Generate a unique filename
-            $fileName = 'signature_' . $user->id . '_' . time() . '.' . $imageType;
+            // Already decoded and checked above.
+            $fileName = 'signature_' . $user->id . '_' . time() . '.png';
             $path = 'signatures/' . $fileName;
 
-            // Save new signature
-            \Illuminate\Support\Facades\Storage::disk('public')->put($path, $imageBase64);
+            \Illuminate\Support\Facades\Storage::disk('public')->put($path, $drawnBytes);
         }
 
         $user->signature_path = $path;
