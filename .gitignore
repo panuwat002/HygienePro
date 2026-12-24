@@ -75,3 +75,14 @@ Thumbs.db
 !/public/index.php
 # Python bytecode from running the .docx generator.
 /scripts/docs/__pycache__/
+
+# Scratch output from ad-hoc tinker runs, and editor backups. These sat
+# untracked in the working copy for months and were swept into a commit by
+# accident on 24 Dec 2026; name them so that cannot happen twice.
+/New Text Document.txt
+/New Text Document (2).txt
+/audit-check.txt
+/car-check.txt
+/count()
+/toArray())
+*.bak
