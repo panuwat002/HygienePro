@@ -55,8 +55,20 @@ class ApprovalRequest extends Model
                           $roleQ->whereNull('user_id')
                                 ->where('role', $user->role)
                                 ->where(function($deptQ) use ($user) {
-                                    // Case 1: Step has a specific department, user must be in that department
-                                    $deptQ->where('department_id', $user->department_id)
+                                    // Case 1: Step has a specific department, user must be in that department.
+                                    //
+                                    // whereNotNull first, and scopedDepartmentId() (0 when the
+                                    // user has no department) rather than the raw column.
+                                    // users.department_id is nullable and optional on the user
+                                    // form, and binding the null made this compile to
+                                    // "department_id IS NULL" - which is exactly what marks a
+                                    // step as dynamic, so an unassigned manager matched every
+                                    // dynamic step here and sailed past the line-manager test
+                                    // in Case 2. Fail closed instead.
+                                    $deptQ->where(function($ownDeptQ) use ($user) {
+                                              $ownDeptQ->whereNotNull('department_id')
+                                                       ->where('department_id', $user->scopedDepartmentId());
+                                          })
                                           // Case 2: Step is dynamic (Option B: Direct Line Manager)
                                           ->orWhere(function($dynamicQ) use ($user) {
                                               $dynamicQ->whereNull('department_id')
