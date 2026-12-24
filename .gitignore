@@ -61,7 +61,7 @@ Thumbs.db
 # what lets the document be reviewed alongside the code it describes.
 !/scripts/docs/
 /storage/fonts/
-/public/storage_backup/
+/storage/legacy_public_backup/
 /public/test-render.html
 
 # Typo-name artefact leftover from a broken template render.
