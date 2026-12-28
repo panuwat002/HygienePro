@@ -166,7 +166,19 @@
                         <span class="badge bg-light text-secondary rounded-pill px-3 py-1 border border-secondary">Real-Time Data</span>
                     </div>
                     <div class="chart-container-responsive mt-2">
-                        <canvas id="trendChart"></canvas>
+                        {{-- An empty Chart.js canvas still draws axes, so with no data the panel
+                         rendered as a blank grid labelled 0 to 1 and read as broken rather
+                         than as empty. Say which it is. --}}
+                        @if(collect($trendValues)->sum() > 0)
+                            <canvas id="trendChart"></canvas>
+                        @else
+                            <div class="d-flex flex-column align-items-center justify-content-center text-center text-muted"
+                             style="height: 100%;">
+                            <i class="bi bi-inbox fs-1 mb-2" style="opacity: .35;"></i>
+                            <div class="small fw-semibold">ยังไม่มีจุดที่ไม่ผ่านในเดือนนี้</div>
+                            <div class="small" style="opacity: .8;">เป็นเรื่องดี เมื่อมีผลตรวจไม่ผ่าน กราฟจะขึ้นให้เอง</div>
+                        </div>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -178,7 +190,16 @@
                         <h6 class="fw-bold mb-0 text-slate-800 fs-5"><i class="bi bi-pie-chart-fill text-indigo-600 me-2"></i>สัดส่วนข้อบกพร่อง</h6>
                     </div>
                     <div class="chart-container-responsive d-flex align-items-center justify-content-center">
-                        <canvas id="defectTypeChart"></canvas>
+                        @if($commonDefects->isNotEmpty())
+                            <canvas id="defectTypeChart"></canvas>
+                        @else
+                            <div class="d-flex flex-column align-items-center justify-content-center text-center text-muted"
+                             style="height: 100%;">
+                            <i class="bi bi-inbox fs-1 mb-2" style="opacity: .35;"></i>
+                            <div class="small fw-semibold">ยังไม่มีข้อมูลใน 30 วันล่าสุด</div>
+                            <div class="small" style="opacity: .8;">สัดส่วนจะคำนวณเมื่อมีผลตรวจไม่ผ่าน</div>
+                        </div>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -193,7 +214,16 @@
                         </div>
                     </div>
                     <div class="chart-container-responsive" style="height: 220px;">
-                        <canvas id="areaChart"></canvas>
+                        @if($recurringAreas->isNotEmpty())
+                            <canvas id="areaChart"></canvas>
+                        @else
+                            <div class="d-flex flex-column align-items-center justify-content-center text-center text-muted"
+                             style="height: 220px;">
+                            <i class="bi bi-inbox fs-1 mb-2" style="opacity: .35;"></i>
+                            <div class="small fw-semibold">ยังไม่มีพื้นที่ที่พบปัญหาซ้ำใน 30 วันล่าสุด</div>
+                            <div class="small" style="opacity: .8;">ดูย้อนหลังได้ไกลกว่านี้ที่รายงานปัญหาซ้ำซาก</div>
+                        </div>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -207,7 +237,16 @@
                         </div>
                     </div>
                     <div class="chart-container-responsive" style="height: 220px;">
-                        <canvas id="personnelChart"></canvas>
+                        @if($recurringPersonnel->isNotEmpty())
+                            <canvas id="personnelChart"></canvas>
+                        @else
+                            <div class="d-flex flex-column align-items-center justify-content-center text-center text-muted"
+                             style="height: 220px;">
+                            <i class="bi bi-inbox fs-1 mb-2" style="opacity: .35;"></i>
+                            <div class="small fw-semibold">ยังไม่มีพนักงานที่พบปัญหาซ้ำใน 30 วันล่าสุด</div>
+                            <div class="small" style="opacity: .8;">ดูย้อนหลังได้ไกลกว่านี้ที่รายงานปัญหาซ้ำซาก</div>
+                        </div>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -223,10 +262,15 @@
             </div>
         </div>
 
-        <!-- Report Tools Grid (4 Cards Row) -->
-        <div class="row g-4">
+        <!-- Group A: the two cards that generate a file. They carry form controls -
+             a date, two selects, a radio pair - and were being squeezed into a
+             quarter-width column beside two cards that hold nothing but a link. -->
+        <h6 class="fw-bold text-slate-700 mb-3 d-flex align-items-center gap-2">
+            <i class="bi bi-file-earmark-arrow-down text-teal-600"></i> ออกไฟล์รายงาน
+        </h6>
+        <div class="row g-4 mb-5">
             <!-- 1. Daily Report Card -->
-            <div class="col-md-6 col-lg-3">
+            <div class="col-lg-6">
                 <div class="glass-card h-100 p-4 d-flex flex-column justify-content-between">
                     <div>
                         <div class="d-flex align-items-center mb-3">
@@ -312,7 +356,7 @@
             </div>
 
             <!-- 2. Monthly Report Card -->
-            <div class="col-md-6 col-lg-3">
+            <div class="col-lg-6">
                 <div class="glass-card h-100 p-4 d-flex flex-column justify-content-between">
                     <div>
                         <div class="d-flex align-items-center mb-3">
@@ -366,8 +410,15 @@
                 </div>
             </div>
 
+        </div>
+
+        <!-- Group B: three analysis views. One card, one question, one button each. -->
+        <h6 class="fw-bold text-slate-700 mb-3 d-flex align-items-center gap-2">
+            <i class="bi bi-graph-up-arrow text-teal-600"></i> รายงานวิเคราะห์
+        </h6>
+        <div class="row g-4">
             <!-- 3. Money Report Card -->
-            <div class="col-md-6 col-lg-3">
+            <div class="col-md-6 col-lg-4">
                 <div class="glass-card h-100 p-4 d-flex flex-column justify-content-between" style="background: linear-gradient(180deg, #ffffff 0%, #fff5f5 100%);">
                     <div>
                         <div class="d-flex align-items-center mb-3">
@@ -392,7 +443,7 @@
             </div>
 
             <!-- 4. Top Offenders Card -->
-            <div class="col-md-6 col-lg-3">
+            <div class="col-md-6 col-lg-4">
                 <div class="glass-card h-100 p-4 d-flex flex-column justify-content-between" style="background: linear-gradient(180deg, #ffffff 0%, #fffbeb 100%);">
                     <div>
                         <div class="d-flex align-items-center mb-3">
@@ -410,11 +461,32 @@
                         </p>
                     </div>
 
-                    <a href="{{ route('reports.offenders') }}" class="btn btn-outline-warning text-dark w-100 fw-semibold rounded-3 mb-2" style="border-color: #f59e0b; background-color: #ffffff;">
+                    <a href="{{ route('reports.offenders') }}" class="btn btn-outline-warning text-dark w-100 fw-semibold rounded-3" style="border-color: #f59e0b; background-color: #ffffff;">
                         <i class="bi bi-award-fill me-1 text-warning"></i> ดูอันดับผู้กระทำผิด
                     </a>
+                </div>
+            </div>
 
-                    <a href="{{ route('reports.repeat-defects') }}" class="btn btn-outline-danger w-100 fw-semibold rounded-3">
+            <!-- 5. Repeat Defects Card -->
+            <div class="col-md-6 col-lg-4">
+                <div class="glass-card h-100 p-4 d-flex flex-column justify-content-between" style="background: linear-gradient(180deg, #ffffff 0%, #f5f3ff 100%);">
+                    <div>
+                        <div class="d-flex align-items-center mb-3">
+                            <div class="icon-badge me-3" style="background-color: #ede9fe; color: #7c3aed;">
+                                <i class="bi bi-arrow-repeat fs-4"></i>
+                            </div>
+                            <div>
+                                <h6 class="fw-bold mb-0 text-slate-800">ปัญหาซ้ำซาก</h6>
+                                <small class="text-muted">Repeat Defects</small>
+                            </div>
+                        </div>
+
+                        <p class="small text-slate-600 mb-4" style="line-height: 1.5;">
+                            จุดตรวจเดิมที่ไม่ผ่านซ้ำในแผนกเดิม พร้อมสาเหตุและวิธีป้องกันที่เคยบันทึกไว้ครั้งก่อน เพื่อดูว่าการแก้ไขเดิมยังไม่ได้ผลตรงไหน
+                        </p>
+                    </div>
+
+                    <a href="{{ route('reports.repeat-defects') }}" class="btn w-100 fw-semibold rounded-3 text-white" style="background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);">
                         <i class="bi bi-arrow-repeat me-1"></i> ดูปัญหาซ้ำซาก
                     </a>
                 </div>
