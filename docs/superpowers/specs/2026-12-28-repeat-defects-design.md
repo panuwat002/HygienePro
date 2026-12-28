@@ -129,10 +129,37 @@ counting `inspection_logs` where `result = 'fail'`.
   checkpoint's history in two the day somebody fixes a typo. The display uses
   the snapshot from the most recent occurrence, so the row reads as the
   checkpoint is worded today.
-- **Department comes from `inspection_logs.session.department_id`**, the same
-  source `CorrectiveAction::getApprovalDepartmentId()` already uses. *(my call —
-  consistency with the CAR the badge appears on matters more than any better
-  attribution we might invent.)*
+- **Department comes from `InspectionLog::owningDepartmentId()`** — the
+  employee's department for a personnel finding, the room's department for a
+  machine or area finding, and the session's department only as a fallback for
+  a room nobody has assigned. *(Corrected 2026-12-28 after the builder check.
+  An earlier draft of this section said `session.department_id` and cited
+  `getApprovalDepartmentId()`; that was wrong on both counts.
+  `getApprovalDepartmentId()` has one caller, `app/Traits/HasApprovals.php:37`,
+  while the CAR page this badge appears on routes, authorises and counts by
+  `owningDepartmentId()` throughout `CorrectiveActionController::index()`. The
+  two genuinely differ: `InspectionController::startSession()` falls back to
+  the inspector's own department, which is why `owningDepartmentId()`'s
+  docblock records every area finding once landing on QA. Grouping by session
+  would reintroduce exactly that bug inside the new report — Production's
+  recurring room defects filed under QA, and a badge contradicting the
+  department its own page routed the CAR to.)*
+- **A re-clean recheck does not count as a separate occurrence.** A failed log
+  re-inspected in a later session creates a new row with `parent_id` set
+  (`InspectionService.php:737`, `AreaInspectionController.php:489`); if the
+  recheck also fails there are two `result='fail'` rows for one unresolved
+  problem. Only rows with `parent_id` null are counted; rechecks appear in the
+  drill-down nested under the occurrence they belong to. *(my call — counting
+  them would turn one stubborn defect re-checked twice into "ซ้ำครั้งที่ 3",
+  which is the alert fatigue §5 names as a failure condition.)*
+- **One "ครั้ง" is one occasion, not one failed row.** An area round writes one
+  row per location × machine × checkpoint, so a single checkpoint failing at
+  twelve machines in one morning is twelve rows but one event. The headline
+  number counts **distinct sessions**; the total failed points rides alongside
+  it as a secondary figure ("4 ครั้ง · 27 จุด"). *(my call — the badge says
+  "ซ้ำครั้งที่ N", and that sentence is only true if N counts times. Breadth
+  within one round still matters to Panuwat's "จุดตรวจเดิมพังทั้งแผนก", so it
+  is reported, not discarded.)*
 - Sub-departments are their own rows, not rolled into the parent. ห้องแคะ is an
   operational unit in its own right; merging it into Production would hide
   precisely the distinction this feature exists to show. A parent-department
@@ -169,6 +196,29 @@ window:
   becomes a repeat. Severity is carried by colour, not by hiding the badge.)*
 - "ดูอีก N ครั้ง" links into the view from §7.3, pre-filtered to this
   checkpoint and department.
+- **Only on หน้าติดตามการแก้ไข** (`/corrective-actions`). §8's looser phrase
+  "wherever CARs already appear" is not the instruction; CARs also render on
+  `/verification` and are summarised on the dashboard, and each extra surface
+  is its own batching, its own authorisation question and its own N+1 risk —
+  `/verification` had three N+1 loops removed in `16bcd87`. *(my call: one
+  surface. Adding others later is cheap once the counting class exists.)*
+- **The badge appears only for a viewer who can follow it, and who can already
+  see the findings it aggregates.** `/corrective-actions` sits behind `auth`
+  alone, so an ordinary operator (level < 4) with one assigned CAR would
+  otherwise see a count drawn from failures they cannot open. The badge renders
+  for the same viewer the CAR page already grants department-wide visibility to
+  — `role` in supervisor/manager/admin, or `level >= 4`, the test at
+  `CorrectiveActionController::index()` — and for nobody else. *(my call.)*
+- **The §7.3 view therefore cannot sit behind `view-reports` alone.** That gate
+  is `isManager() || (isQA() && isSupervisor()) || isAdmin()`, and
+  `isManager()` needs `role = 'manager'` or `level >= 5`. The department head
+  in Goal 1 is the **level-4 supervisor** — they would see the badge and get a
+  403 on the link, defeating the feature's main goal for its main audience. The
+  new route gets its own gate, `view-repeat-defects`: whoever passes
+  `view-reports`, plus any `level >= 4` user, with a level-4 viewer's rows
+  restricted to `departmentsAnsweredFor()` — their own department, its parent
+  and its children. *(my call, and it widens no access: the repeat view is an
+  aggregation of exactly the CARs that page already shows that viewer in full.)*
 - Counting must not run one query per CAR. The index page loads many CARs; the
   counts are fetched in a single grouped query for the whole page and looked up
   in memory.
@@ -186,6 +236,17 @@ window:
 
 Expanding a row lists the individual occurrences: date, shift, who recorded it,
 the target (employee / machine / area), the note, and a link to the CAR.
+
+- **Each occurrence also shows what was tried last time** — the CAR's
+  `root_cause`, `action_taken` and `preventive_action`, blank where they were
+  never filled in. *(my call, and the direct answer to Panuwat's own question,
+  "หากเป็นเรื่องเดิมๆ จะทำอย่างไร". A repeat means the previous fix did not
+  hold; the resolve form already asks "ระบุวิธีป้องกันไม่ให้เกิดปัญหานี้ซ้ำ"
+  (`corrective/index.blade.php:623`), so the material QA needs is already
+  recorded. Omitting it would make the drill-down a list of dates and a lot of
+  clicking.)*
+- A row's rechecks hang under the occurrence they belong to, marked as such,
+  so a re-cleaned-and-failed-again target reads as one problem checked twice.
 
 - Window selectable; **default 90 days, confirmed by Panuwat on 2026-12-28**.
   Long enough that a monthly pattern can appear twice, short enough to still be
@@ -211,10 +272,17 @@ computes anything.
   `ApprovalRequest::pendingForUser`). Every department comparison here uses
   `scopedDepartmentId()` and an explicit `whereNotNull` where the column is
   nullable. A test must cover a user with no department seeing nothing.
-- Reports are gated by `can:view-reports` (manager, QA supervisor, admin). The
-  new view sits behind the same gate. The badge appears wherever CARs already
-  appear and inherits that page's existing authorisation — it adds no new
-  access.
+- Reports are gated by `can:view-reports` (manager, QA supervisor, admin).
+  **The new view gets its own gate instead** — see §7.2, which explains why
+  `view-reports` excludes the department head this feature is for. The badge
+  renders only for viewers the CAR page already shows the underlying findings
+  to, so neither surface adds access to a fact a viewer could not already
+  reach.
+- **An empty department list must never mean "see everything."**
+  `departmentsAnsweredFor()` returns `[]` for a null department, so an API
+  where `[]` means "no filter" inverts the hazard above and shows a
+  departmentless user every row in the plant. The counting class takes an
+  explicit unrestricted flag; a list is always a restriction.
 - UAT MySQL is not reachable from the development workspace; tests run on
   SQLite. Any raw SQL must work on both, or be expressed in Eloquent. (A
   `havingRaw` on a non-aggregate query was removed from the dashboard feed on
@@ -254,3 +322,28 @@ default window in §7.3.
 
 Anything the builder check raises that only Panuwat can answer is added here
 with its answer before this document is handed over.
+
+## 12. Builder check, 2026-12-28
+
+The check came back after Panuwat had said to start without waiting for it. It
+found one error of fact and several under-specified decisions. Every one was
+either answerable from the code or settleable without changing what Panuwat
+asked for, so none went back as a question:
+
+| Raised | Resolution |
+|---|---|
+| Department key is `owningDepartmentId()`, not the session | **Corrected in §7.1.** Verified: 9 call sites vs 1, and a docblock recording this exact bug. |
+| A recheck (`parent_id`) double-counts one problem | **§7.1** — rechecks excluded from the count, shown nested in the drill-down. |
+| One row ≠ one occasion for area rounds | **§7.1** — the headline counts sessions; failed points reported alongside. |
+| The badge's audience 403s on its own link | **§7.2** — a `view-repeat-defects` gate, plus the badge rendering only for viewers who already see the findings. |
+| Which surfaces get the badge | **§7.2** — หน้าติดตามการแก้ไข only. |
+| Drill-down omits what was tried before | **§7.3** — `root_cause`, `action_taken`, `preventive_action` included. |
+| Window default unrecorded in §10/§11 | Already settled: §11, 2026-12-28. |
+| Badge ordinal on an older CAR | The occurrence's own ordinal, which is what the plan specifies. |
+| `[]` from `departmentsAnsweredFor()` | **§8** — found while verifying the above; an empty list must not mean unrestricted. |
+
+Factual correction carried over: §2's citation of "`departmentsAnsweringFor()`
+at CorrectiveActionController lines 160-175" names the controller's private
+`departmentsAnsweredFor()` (~line 150-172); `departmentsAnsweringFor()` is the
+static on the model. Two copies of the same logic; the new support class should
+use one of them rather than add a third.
