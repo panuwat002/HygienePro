@@ -260,6 +260,22 @@
                                                         <span class="badge text-dark" style="background-color: #fd7e14; font-size: 0.65rem;"><i class="bi bi-clock-history"></i> >2h</span>
                                                     @endif
                                                 @endif
+                                                @php $repeat = $repeats[$action->inspection_log_id] ?? null; @endphp
+                                                @if($repeat && $repeat['occasions'] > 1)
+                                                    {{-- The same checkpoint has failed in this department before. Shown
+                                                         from the second occurrence, because the second time is when it
+                                                         becomes a repeat - and not seeing that was the whole problem. --}}
+                                                    <a href="{{ route('reports.repeat-defects', ['checkpoint' => $repeat['checkpoint_id'], 'department' => $repeat['department_id'], 'days' => 90]) }}"
+                                                       class="badge text-decoration-none {{ $repeat['occasions'] >= 4 ? 'bg-danger' : ($repeat['occasions'] == 3 ? 'text-dark' : 'bg-warning text-dark') }}"
+                                                       style="font-size: 0.65rem; {{ $repeat['occasions'] == 3 ? 'background-color: #fd7e14;' : '' }}"
+                                                       title="ดูทุกครั้งที่จุดตรวจนี้ไม่ผ่านในแผนกนี้">
+                                                        <i class="bi bi-arrow-repeat"></i>
+                                                        ซ้ำครั้งที่ {{ $repeat['occurrence'] }} ใน 90 วัน
+                                                        @if($repeat['points'] > $repeat['occasions'])
+                                                            · {{ $repeat['points'] }} จุด
+                                                        @endif
+                                                    </a>
+                                                @endif
                                             </div>
                                             
                                             <div class="text-muted small mb-2 d-flex align-items-center flex-wrap gap-2">

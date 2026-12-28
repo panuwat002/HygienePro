@@ -102,6 +102,20 @@ class CorrectiveActionController extends Controller
                 $action->id => $this->departmentsAnsweredFor($action->log?->owningDepartmentId()),
             ]);
 
+        // How often this has happened before. Two queries for the whole page,
+        // whatever its length - this list is unpaginated, and three N+1 loops
+        // have already had to be taken off the verification page.
+        //
+        // Only for a viewer who already sees every finding in their area. An
+        // operator looking at the one task assigned to them would otherwise be
+        // shown a number counted from failures they cannot open, which is both
+        // other departments' business and impossible for them to check.
+        $seesDepartmentWide = $user->isAdmin() || $isQA || ($user->department_id && $user->level >= 4);
+
+        $repeats = $seesDepartmentWide
+            ? \App\Support\RepeatDefects::forLogs($actions->pluck('log')->filter())
+            : [];
+
         // Calculate Stats
         $stats = [
             'total' => $actions->count(),
@@ -140,7 +154,7 @@ class CorrectiveActionController extends Controller
         // AI Smart Tags Trend (Top 5 tags)
         $aiTagsTrend = $actions->pluck('ai_tags')->flatten()->filter()->countBy()->sortDesc()->take(5);
 
-        return view('corrective.index', compact('openActions', 'completedActions', 'assignableUsers', 'routableDepartments', 'stats', 'onBehalfStats', 'aiTagsTrend'));
+        return view('corrective.index', compact('openActions', 'completedActions', 'assignableUsers', 'routableDepartments', 'repeats', 'stats', 'onBehalfStats', 'aiTagsTrend'));
     }
 
     /**
