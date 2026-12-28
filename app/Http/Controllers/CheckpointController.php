@@ -49,9 +49,19 @@ class CheckpointController extends Controller implements HasMiddleware
             'category_id' => 'nullable|exists:checkpoint_categories,id',
             'image_good' => 'nullable|mimes:jpeg,png,jpg,gif,webp|max:10240',
             'image_bad' => 'nullable|mimes:jpeg,png,jpg,gif,webp|max:10240',
+            // What a failure here is reckoned to cost, used by the Money
+            // Report when the corrective action carries no recorded loss of
+            // its own. Optional: blank means nobody has said yet, and the
+            // report shows that rather than pricing the finding at zero.
+            'default_cost_impact' => 'nullable|numeric|min:0|max:99999999.99',
         ]);
 
         $data = $request->all();
+
+        // A decimal column cannot take '' from an untouched field.
+        $data['default_cost_impact'] = $request->filled('default_cost_impact')
+            ? (float) $request->input('default_cost_impact')
+            : 0;
 
         if ($request->hasFile('image_good')) {
             $data['image_good'] = $request->file('image_good')->store('standards', 'public');
@@ -79,9 +89,19 @@ class CheckpointController extends Controller implements HasMiddleware
             'category_id' => 'nullable|exists:checkpoint_categories,id',
             'image_good' => 'nullable|mimes:jpeg,png,jpg,gif,webp|max:10240',
             'image_bad' => 'nullable|mimes:jpeg,png,jpg,gif,webp|max:10240',
+            // What a failure here is reckoned to cost, used by the Money
+            // Report when the corrective action carries no recorded loss of
+            // its own. Optional: blank means nobody has said yet, and the
+            // report shows that rather than pricing the finding at zero.
+            'default_cost_impact' => 'nullable|numeric|min:0|max:99999999.99',
         ]);
 
         $data = $request->all();
+
+        // A decimal column cannot take '' from an untouched field.
+        $data['default_cost_impact'] = $request->filled('default_cost_impact')
+            ? (float) $request->input('default_cost_impact')
+            : 0;
 
         if ($request->hasFile('image_good')) {
             $data['image_good'] = $request->file('image_good')->store('standards', 'public');

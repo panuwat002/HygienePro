@@ -34,6 +34,29 @@
                                 <textarea name="description" class="form-control" rows="3" placeholder="ระบุรายละเอียด หรือ สิ่งที่ต้องการให้ตรวจสอบ"></textarea>
                             </div>
 
+                            {{-- The money report prices a finding from the corrective
+                                 action's own recorded loss when there is one, and from
+                                 this standing figure otherwise. Left blank it stays
+                                 unpriced, and the report says so rather than printing
+                                 the finding as ฿0.00. --}}
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">มูลค่าความเสียหายมาตรฐาน (บาท)</label>
+                                <div class="input-group">
+                                    <span class="input-group-text">฿</span>
+                                    <input type="number" name="default_cost_impact" step="0.01" min="0"
+                                           class="form-control @error('default_cost_impact') is-invalid @enderror"
+                                           value="{{ old('default_cost_impact', '') }}"
+                                           placeholder="0.00">
+                                </div>
+                                @error('default_cost_impact')
+                                    <div class="text-danger small mt-1">{{ $message }}</div>
+                                @enderror
+                                <div class="form-text">
+                                    ใช้ประเมินมูลค่าความเสียหายในรายงาน Money Report เมื่อจุดตรวจนี้ไม่ผ่าน
+                                    เว้นว่างไว้ได้ถ้ายังไม่ทราบ รายงานจะขึ้นว่า “ยังไม่ได้กำหนดมูลค่า”
+                                </div>
+                            </div>
+
                             <div class="row">
                                 <div class="col-md-6">
                                     <div class="mb-3">

@@ -37,6 +37,7 @@
                                 <th class="ps-4 py-3 text-muted fw-bold">ชื่อจุดตรวจ</th>
                                 <th class="py-3 text-muted fw-bold">หมวดหมู่</th>
                                 <th class="py-3 text-muted fw-bold">คำอธิบาย</th>
+                                <th class="py-3 text-muted fw-bold text-end">มูลค่ามาตรฐาน</th>
                                 <th class="pe-4 py-3 text-muted fw-bold text-end">จัดการ</th>
                             </tr>
                         </thead>
@@ -58,6 +59,15 @@
                                 <td data-label="คำอธิบาย">
                                     <span class="text-secondary small">{{ $cp->description ?? '-' }}</span>
                                 </td>
+                                {{-- Which checkpoints the Money Report can price, and which
+                                     it still has to report as unpriced. --}}
+                                <td data-label="มูลค่ามาตรฐาน" class="text-end">
+                                    @if((float) $cp->default_cost_impact > 0)
+                                        <span class="fw-bold text-danger">฿{{ number_format($cp->default_cost_impact, 2) }}</span>
+                                    @else
+                                        <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25">ยังไม่ตั้ง</span>
+                                    @endif
+                                </td>
                                 <td class="pe-4 text-end">
                                     <div class="btn-group shadow-sm rounded-3 overflow-hidden">
                                         <a href="{{ route('checkpoints.edit', $cp->id) }}" class="btn btn-light btn-sm px-3 border-end">
@@ -75,7 +85,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="4" class="py-5 text-center text-muted">
+                                <td colspan="5" class="py-5 text-center text-muted">
                                     <i class="bi bi-list-columns-reverse display-6 mb-3 d-block"></i>
                                     ยังไม่มีข้อมูลจุดตรวจ
                                 </td>
