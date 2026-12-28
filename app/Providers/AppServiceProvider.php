@@ -121,6 +121,25 @@ class AppServiceProvider extends ServiceProvider
         });
 
         /**
+         * The ปัญหาซ้ำซาก report: whoever answers for a repeating defect.
+         *
+         * Not view-reports. That gate needs role = manager or level >= 5, and
+         * the person this report is built for is the level-4 department head -
+         * the same user CorrectiveActionController::index() already grants
+         * department-wide sight of every finding in their area. They would
+         * otherwise see the "ซ้ำครั้งที่ N" badge on a corrective action and
+         * get a 403 on the link under it.
+         *
+         * This widens no access: the report is an aggregation of exactly the
+         * findings that page already shows them in full, and the controller
+         * scopes a level-4 viewer to their own department, its parent and its
+         * children.
+         */
+        Gate::define('view-repeat-defects', function (User $user) {
+            return Gate::forUser($user)->allows('view-reports') || $user->level >= 4;
+        });
+
+        /**
          * Random audit schedule: whoever is expected to carry one out.
          *
          * The same test the dashboard card uses to decide whether to show

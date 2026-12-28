@@ -410,8 +410,12 @@
                         </p>
                     </div>
 
-                    <a href="{{ route('reports.offenders') }}" class="btn btn-outline-warning text-dark w-100 fw-semibold rounded-3" style="border-color: #f59e0b; background-color: #ffffff;">
+                    <a href="{{ route('reports.offenders') }}" class="btn btn-outline-warning text-dark w-100 fw-semibold rounded-3 mb-2" style="border-color: #f59e0b; background-color: #ffffff;">
                         <i class="bi bi-award-fill me-1 text-warning"></i> ดูอันดับผู้กระทำผิด
+                    </a>
+
+                    <a href="{{ route('reports.repeat-defects') }}" class="btn btn-outline-danger w-100 fw-semibold rounded-3">
+                        <i class="bi bi-arrow-repeat me-1"></i> ดูปัญหาซ้ำซาก
                     </a>
                 </div>
             </div>

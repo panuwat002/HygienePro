@@ -131,6 +131,14 @@ Route::middleware('auth')->group(function () {
             Route::get('/reports/export/money', 'exportMoneyPdf')->name('reports.money.pdf');
         });
 
+        // Its own gate, not can:view-reports - see the view-repeat-defects gate
+        // for why the level-4 department head this report exists for does not
+        // pass that one.
+        Route::middleware(['can:view-repeat-defects'])->group(function () {
+            Route::get('/reports/repeat-defects', [App\Http\Controllers\ReportController::class, 'repeatDefects'])
+                ->name('reports.repeat-defects');
+        });
+
         // ==========================================================
         // ADMIN & MASTER DATA MANAGEMENT
         // ==========================================================

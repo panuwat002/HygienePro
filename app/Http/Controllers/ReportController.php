@@ -13,6 +13,57 @@ use Carbon\Carbon;
 
 class ReportController extends Controller
 {
+    /**
+     * ปัญหาซ้ำซาก - which checkpoint keeps failing in which department.
+     *
+     * The counting lives in App\Support\RepeatDefects, so this page and the
+     * badge on a corrective action cannot disagree about what a repeat is.
+     * All this method decides is who may see which departments.
+     */
+    public function repeatDefects(Request $request)
+    {
+        $user = auth()->user();
+
+        $days = (int) $request->input('days', \App\Support\RepeatDefects::DEFAULT_WINDOW_DAYS);
+        $days = in_array($days, [30, 90, 180], true) ? $days : \App\Support\RepeatDefects::DEFAULT_WINDOW_DAYS;
+
+        // A view-reports holder sees the plant. Everyone else - the level-4
+        // department head this page was added for - sees their own department,
+        // the one it was split out of, and the ones split out of it.
+        //
+        // scopedDepartmentId() returns 0 for a user with no department, and
+        // departmentsAnsweringFor(0) finds no such department and returns [0],
+        // which matches nothing. That is deliberate: users.department_id is
+        // nullable and optional on the user form, and the shape where an
+        // unfilled field widens a scope instead of closing it has leaked data
+        // five times in this codebase.
+        $unrestricted = \Illuminate\Support\Facades\Gate::allows('view-reports');
+        $departmentIds = $unrestricted
+            ? []
+            : \App\Models\CorrectiveAction::departmentsAnsweringFor($user->scopedDepartmentId());
+
+        $rows = \App\Support\RepeatDefects::grouped($unrestricted, $departmentIds, $days);
+
+        // One group expanded, when the badge's link or a row's expander asked
+        // for it. Filtered against $rows rather than queried straight, so a
+        // hand-typed checkpoint id cannot reach another department's findings.
+        $checkpointId = $request->integer('checkpoint') ?: null;
+        $departmentId = $request->integer('department') ?: null;
+        $occurrences = collect();
+        $expanded = null;
+
+        if ($checkpointId) {
+            $expanded = $rows->first(fn ($row) => $row->checkpoint_id === $checkpointId
+                && $row->department_id === $departmentId);
+
+            if ($expanded) {
+                $occurrences = \App\Support\RepeatDefects::occurrences($checkpointId, $departmentId, $days);
+            }
+        }
+
+        return view('reports.repeat_defects', compact('rows', 'days', 'occurrences', 'expanded'));
+    }
+
     public function offenders(Request $request)
     {
         $user = auth()->user();
