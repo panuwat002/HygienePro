@@ -34,6 +34,25 @@
                 </div>
             </div>
 
+            @if($unpricedCount > 0)
+                {{-- Most findings have no price at all: neither the corrective
+                     action's recorded loss nor the checkpoint's standing cost is
+                     set, and no form in the app writes either one. Printing those
+                     rows as ฿0.00 reads as "this defect cost nothing". Say what
+                     the total does and does not include. The figure itself is
+                     worked out in ReportController::moneyReport(), once. --}}
+                <div class="alert alert-warning border-0 shadow-sm rounded-4 mb-4 d-flex align-items-start gap-3 p-4">
+                    <i class="bi bi-exclamation-circle-fill fs-4 text-warning"></i>
+                    <div>
+                        <div class="fw-bold mb-1">ยังไม่ได้ตั้งมูลค่าความเสียหาย {{ number_format($unpricedCount) }} รายการ</div>
+                        <div class="small">
+                            ยอดรวมด้านล่างยังไม่ได้รวมรายการเหล่านี้ เพราะยังไม่มีใครระบุว่าจุดตรวจนั้นเสียหายเท่าไร
+                            ตัวเลขที่เห็นจึงเป็นยอด<strong>ขั้นต่ำ</strong> ไม่ใช่ความเสียหายจริงทั้งหมด
+                        </div>
+                    </div>
+                </div>
+            @endif
+
             <!-- KPI Cards -->
             <div class="row g-3 mb-4">
                 <div class="col-md-4">
@@ -45,6 +64,10 @@
                             <div>
                                 <small class="text-muted fw-bold text-uppercase d-block mb-1">มูลค่าความสูญเสียประเมินรวม (Total Financial Loss)</small>
                                 <h2 class="fw-bold text-danger mb-0">฿{{ number_format($totalLoss, 2) }}</h2>
+                                <div class="small text-muted mt-1">
+                                    บันทึกจริง ฿{{ number_format($recordedLoss, 2) }} ·
+                                    ประเมิน ฿{{ number_format($estimatedLoss, 2) }}
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -86,10 +109,17 @@
                         </div>
                         <div class="card-body p-0">
                             <ul class="list-group list-group-flush rounded-bottom-4">
-                                @forelse($deptLosses as $dName => $amt)
-                                    <li class="list-group-item d-flex justify-content-between align-items-center px-4 py-3">
-                                        <span class="fw-bold text-dark">{{ $dName }}</span>
-                                        <span class="badge bg-danger bg-opacity-10 text-danger fs-6 px-3 py-2 rounded-pill">฿{{ number_format($amt, 2) }}</span>
+                                @forelse($deptLosses as $rowName => $amt)
+                                    <li class="list-group-item px-4 py-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="fw-bold text-dark">{{ $rowName }}</span>
+                                            <span class="badge bg-danger bg-opacity-10 text-danger fs-6 px-3 py-2 rounded-pill">฿{{ number_format($amt, 2) }}</span>
+                                        </div>
+                                        {{-- A share bar, so the biggest line is visible without reading every number. --}}
+                                        <div class="progress rounded-pill" style="height: 6px;">
+                                            <div class="progress-bar bg-danger bg-opacity-50"
+                                                 style="width: {{ $totalLoss > 0 ? round(($amt / $totalLoss) * 100) : 0 }}%;"></div>
+                                        </div>
                                     </li>
                                 @empty
                                     <li class="list-group-item text-center text-muted py-4">ไม่มีข้อมูลความเสียหาย</li>
@@ -105,10 +135,17 @@
                         </div>
                         <div class="card-body p-0">
                             <ul class="list-group list-group-flush rounded-bottom-4">
-                                @forelse($categoryLosses as $catName => $amt)
-                                    <li class="list-group-item d-flex justify-content-between align-items-center px-4 py-3">
-                                        <span class="fw-bold text-dark">{{ $catName }}</span>
-                                        <span class="badge bg-danger bg-opacity-10 text-danger fs-6 px-3 py-2 rounded-pill">฿{{ number_format($amt, 2) }}</span>
+                                @forelse($categoryLosses as $rowName => $amt)
+                                    <li class="list-group-item px-4 py-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="fw-bold text-dark">{{ $rowName }}</span>
+                                            <span class="badge bg-danger bg-opacity-10 text-danger fs-6 px-3 py-2 rounded-pill">฿{{ number_format($amt, 2) }}</span>
+                                        </div>
+                                        {{-- A share bar, so the biggest line is visible without reading every number. --}}
+                                        <div class="progress rounded-pill" style="height: 6px;">
+                                            <div class="progress-bar bg-danger bg-opacity-50"
+                                                 style="width: {{ $totalLoss > 0 ? round(($amt / $totalLoss) * 100) : 0 }}%;"></div>
+                                        </div>
                                     </li>
                                 @empty
                                     <li class="list-group-item text-center text-muted py-4">ไม่มีข้อมูลความเสียหาย</li>
@@ -140,13 +177,13 @@
                             @forelse($logs as $log)
                                 @php
                                     $target = $log->employee ? $log->employee->fullname : ($log->machine ? $log->machine->name : ($log->location ? $log->location->location_name : '-'));
-                                    $lossAmt = ($log->correctiveAction && $log->correctiveAction->financial_loss > 0)
-                                        ? (float) $log->correctiveAction->financial_loss
-                                        : ((float) ($log->checkpoint->default_cost_impact ?? 500));
                                 @endphp
                                 <tr>
                                     <td class="ps-4 small text-muted">{{ $log->inspected_at ? $log->inspected_at->format('d/m/Y H:i') : '-' }}</td>
-                                    <td class="fw-bold text-dark">{{ $log->session->department->dept_name ?? '-' }}</td>
+                                    {{-- The department that owns the room, so this column agrees with
+                                         the breakdown above it. It used to name the round's department,
+                                         which for an area round is always QA. --}}
+                                    <td class="fw-bold text-dark">{{ $departmentNames[$log->owningDepartmentId()] ?? '-' }}</td>
                                     <td>{{ $target }}</td>
                                     <td class="text-danger fw-bold">{{ $log->checkpoint->title ?? '-' }}</td>
                                     <td>
@@ -161,14 +198,36 @@
                                             <span class="text-muted small">-</span>
                                         @endif
                                     </td>
-                                    <td class="text-end pe-4 fw-bold text-danger">฿{{ number_format($lossAmt, 2) }}</td>
+                                    <td class="text-end pe-4">
+                                        @if($log->loss_source === 'unpriced')
+                                            <span class="text-muted">—</span>
+                                            <div class="small text-muted">ยังไม่ได้กำหนดมูลค่า</div>
+                                        @else
+                                            <span class="fw-bold text-danger">฿{{ number_format($log->loss_amount, 2) }}</span>
+                                            <div class="small">
+                                                @if($log->loss_source === 'recorded')
+                                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">บันทึกจริง</span>
+                                                @else
+                                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25">ประเมินจากจุดตรวจ</span>
+                                                @endif
+                                            </div>
+                                        @endif
+                                    </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="7" class="text-center py-5 text-muted">ไม่พบข้อมูลความเสียหายตามเงื่อนไขที่เลือก</td>
+                                    <td colspan="6" class="text-center py-5 text-muted">ไม่พบข้อมูลความเสียหายตามเงื่อนไขที่เลือก</td>
                                 </tr>
                             @endforelse
                         </tbody>
+                        @if($logs->isNotEmpty())
+                            <tfoot class="border-top">
+                                <tr>
+                                    <td colspan="5" class="ps-4 py-3 fw-bold text-end">รวม {{ number_format($logs->count()) }} รายการ</td>
+                                    <td class="text-end pe-4 py-3 fw-bold text-danger fs-5">฿{{ number_format($totalLoss, 2) }}</td>
+                                </tr>
+                            </tfoot>
+                        @endif
                     </table>
                 </div>
             </div>

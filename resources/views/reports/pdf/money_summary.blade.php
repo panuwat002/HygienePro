@@ -38,6 +38,14 @@
         <strong>มูลค่าความเสียหายประเมินรวมทั้งสิ้น (Total Financial Loss):</strong>
         <span class="text-danger" style="font-size: 16px;">฿{{ number_format($totalLoss, 2) }}</span>
         (จำนวนรายการบกพร่องทั้งสิ้น: {{ count($logs) }} รายการ)
+        @if($unpricedCount > 0)
+            {{-- The printed sheet carries the same caveat as the screen: a sheet
+                 handed to management without it reads as a complete figure. --}}
+            <div style="margin-top: 6px; font-size: 10px; color: #92400e;">
+                หมายเหตุ: มี {{ number_format($unpricedCount) }} รายการที่ยังไม่ได้ตั้งมูลค่าความเสียหาย
+                ยอดรวมข้างต้นจึงเป็นยอดขั้นต่ำ ไม่ใช่ความเสียหายจริงทั้งหมด
+            </div>
+        @endif
     </div>
 
     <table>
@@ -55,16 +63,15 @@
         <tbody>
             @php $i = 1; @endphp
             @forelse($logs as $log)
+                {{-- The loss is worked out in ReportController::priceFinding(), once,
+                     so this sheet and the screen cannot print different numbers. --}}
                 @php
                     $target = $log->employee ? $log->employee->fullname : ($log->machine ? $log->machine->name : ($log->location ? $log->location->location_name : '-'));
-                    $lossAmt = ($log->correctiveAction && $log->correctiveAction->financial_loss > 0)
-                        ? (float) $log->correctiveAction->financial_loss
-                        : ((float) ($log->checkpoint->default_cost_impact ?? 500));
                 @endphp
                 <tr>
                     <td>{{ $i++ }}</td>
                     <td>{{ $log->inspected_at ? $log->inspected_at->format('d/m/Y H:i') : '-' }}</td>
-                    <td class="text-left">{{ $log->session->department->dept_name ?? '-' }}</td>
+                    <td class="text-left">{{ $departmentNames[$log->owningDepartmentId()] ?? '-' }}</td>
                     <td class="text-left">{{ $target }}</td>
                     <td class="text-left text-danger">{{ $log->checkpoint->title ?? '-' }}</td>
                     <td class="text-left">
@@ -78,7 +85,16 @@
                             -
                         @endif
                     </td>
-                    <td class="text-right text-danger">฿{{ number_format($lossAmt, 2) }}</td>
+                    <td class="text-right {{ $log->loss_source === 'unpriced' ? '' : 'text-danger' }}">
+                        @if($log->loss_source === 'unpriced')
+                            ยังไม่ได้กำหนดมูลค่า
+                        @else
+                            ฿{{ number_format($log->loss_amount, 2) }}
+                            @if($log->loss_source === 'estimated')
+                                <div style="font-size: 9px; color: #64748b;">(ประเมิน)</div>
+                            @endif
+                        @endif
+                    </td>
                 </tr>
             @empty
                 <tr>

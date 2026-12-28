@@ -20,6 +20,28 @@ class ReportController extends Controller
      * badge on a corrective action cannot disagree about what a repeat is.
      * All this method decides is who may see which departments.
      */
+    /**
+     * What one finding cost, and where that figure came from.
+     *
+     * The same three lines used to sit in moneyReport(), in exportMoneyPdf(),
+     * in money.blade.php and in the PDF's own Blade - four copies of one rule,
+     * and the two Blades ignored the figure the controllers had already worked
+     * out. They are here now, once.
+     *
+     * The old formula ended `?? 500`, which never fired: default_cost_impact
+     * is decimal DEFAULT 0, so the value was 0 and never null. Nothing was
+     * silently costed at 500; everything unconfigured was costed at nothing,
+     * and printed as ฿0.00 as though the defect had been free.
+     */
+    private function priceFinding(\App\Models\InspectionLog $log): void
+    {
+        $recorded = $log->correctiveAction && $log->correctiveAction->financial_loss > 0;
+        $configured = (float) ($log->checkpoint->default_cost_impact ?? 0);
+
+        $log->loss_amount = $recorded ? (float) $log->correctiveAction->financial_loss : $configured;
+        $log->loss_source = $recorded ? 'recorded' : ($configured > 0 ? 'estimated' : 'unpriced');
+    }
+
     public function repeatDefects(Request $request)
     {
         $user = auth()->user();
@@ -1295,15 +1317,27 @@ class ReportController extends Controller
         $departmentNames = Department::pluck('dept_name', 'id');
 
         $totalLoss = 0;
+        $recordedLoss = 0;
+        $estimatedLoss = 0;
+        $unpricedCount = 0;
         $deptLosses = [];
         $categoryLosses = [];
 
         foreach ($logs as $log) {
-            $loss = ($log->correctiveAction && $log->correctiveAction->financial_loss > 0)
-                ? (float) $log->correctiveAction->financial_loss
-                : ((float) ($log->checkpoint->default_cost_impact ?? 500));
+            $this->priceFinding($log);
+            $loss = $log->loss_amount;
 
             $totalLoss += $loss;
+
+            if ($log->loss_source === 'recorded') {
+                $recordedLoss += $loss;
+            } else {
+                $estimatedLoss += $loss;
+            }
+
+            if ($log->loss_source === 'unpriced') {
+                $unpricedCount++;
+            }
 
             // The department that owns the room, not the one that walked the
             // round - an area round is stamped with QA, so every repair in
@@ -1315,12 +1349,19 @@ class ReportController extends Controller
             $categoryLosses[$catName] = ($categoryLosses[$catName] ?? 0) + $loss;
         }
 
+        // Dearest first. A money report is read to find out what to spend
+        // attention on, and the order was whatever the primary key gave.
+        $logs = $logs->sortByDesc('loss_amount')->values();
+
         arsort($deptLosses);
         arsort($categoryLosses);
 
         $departments = Department::all();
 
-        return view('reports.money', compact('logs', 'month', 'departmentId', 'totalLoss', 'deptLosses', 'categoryLosses', 'departments'));
+        return view('reports.money', compact(
+            'logs', 'month', 'departmentId', 'totalLoss', 'recordedLoss', 'estimatedLoss',
+            'unpricedCount', 'deptLosses', 'categoryLosses', 'departments', 'departmentNames'
+        ));
     }
 
     public function exportMoneyPdf(Request $request)
@@ -1336,7 +1377,10 @@ class ReportController extends Controller
         $startDate = Carbon::parse($month . '-01')->startOfMonth();
         $endDate = $startDate->copy()->endOfMonth();
 
-        $query = InspectionLog::with(['checkpoint.category', 'session.department', 'correctiveAction', 'employee', 'location', 'machine'])
+        $query = InspectionLog::with([
+                'checkpoint.category', 'session.department', 'correctiveAction',
+                'employee', 'location', 'machine.location',
+            ])
             ->where('result', 'fail')
             ->whereBetween('inspected_at', [$startDate, $endDate]);
 
@@ -1346,16 +1390,26 @@ class ReportController extends Controller
 
         $logs = $query->get();
 
+        $departmentNames = Department::pluck('dept_name', 'id');
+
         $totalLoss = 0;
+        $unpricedCount = 0;
+
         foreach ($logs as $log) {
-            $loss = ($log->correctiveAction && $log->correctiveAction->financial_loss > 0)
-                ? (float) $log->correctiveAction->financial_loss
-                : ((float) ($log->checkpoint->default_cost_impact ?? 500));
-            $log->calculated_loss = $loss;
-            $totalLoss += $loss;
+            $this->priceFinding($log);
+            $totalLoss += $log->loss_amount;
+
+            if ($log->loss_source === 'unpriced') {
+                $unpricedCount++;
+            }
         }
 
-        $pdf = Pdf::loadView('reports.pdf.money_summary', compact('logs', 'month', 'totalLoss', 'departmentId'));
+        // Same order as the screen: dearest first.
+        $logs = $logs->sortByDesc('loss_amount')->values();
+
+        $pdf = Pdf::loadView('reports.pdf.money_summary', compact(
+            'logs', 'month', 'totalLoss', 'departmentId', 'departmentNames', 'unpricedCount'
+        ));
         $pdf->setPaper('a4', 'landscape');
 
         return $pdf->stream("money-report-{$month}.pdf");
