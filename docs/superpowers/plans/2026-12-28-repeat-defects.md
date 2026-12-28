@@ -1,12 +1,14 @@
 # ปัญหาซ้ำซาก Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Make a repeating defect visible — a "ซ้ำครั้งที่ N" badge on the Corrective Action a department head is already working, and a ปัญหาซ้ำซาก view grouping failures by checkpoint × department for QA.
 
 **Architecture:** One class, `App\Support\RepeatDefects`, owns the counting. It answers two questions from the same grouped query — "how many times has this CAR's checkpoint failed in this department" and "what are all the repeating checkpoint × department pairs". The CAR page and the new report page both read from it; neither counts anything itself.
 
 **Tech Stack:** Laravel 11, Eloquent, Blade, Pest. Tests run on SQLite in-memory; UAT runs MySQL — no raw SQL that only one of them accepts.
+
+**Status:** implemented 2026-12-28. Task 1 `3f0496a`, report `c924da0`, badge `67587e9`, plus `2a0f6fe` for a pre-existing bug the drill-down uncovered.
 
 **Spec:** `docs/superpowers/specs/2026-12-28-repeat-defects-design.md` — read §7.1, §7.2 and §12 before Task 1. §12 records a builder check that corrected the group key; an earlier draft of §7.1 named the wrong column, and that correction is the reason for several decisions below.
 
@@ -47,7 +49,7 @@
   - `RepeatDefects::grouped(bool $unrestricted, array $departmentIds = [], int $windowDays = 90): Collection` — one row per group, each carrying `checkpoint_id`, `checkpoint_title`, `checkpoint_type`, `department_id`, `department_name`, `occasions`, `points`, `last_seen` (Carbon). Sorted by `occasions` descending, then `last_seen` descending. `$unrestricted = true` ignores `$departmentIds`; `$unrestricted = false` restricts to them, and an empty list matches nothing.
   - `RepeatDefects::occurrences(int $checkpointId, ?int $departmentId, int $windowDays = 90): Collection` — the parent `InspectionLog` records behind one group, newest first, with `employee`, `machine.location`, `location`, `session`, `rechecks` and `correctiveAction` loaded.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```php
 // tests/Feature/RepeatDefectsTest.php
@@ -102,12 +104,12 @@ it('shows nothing for a restricted caller with an empty department list', ...)
     // grouped(false, []) → empty                         ← Review Focus 4
 ```
 
-- [ ] **Step 2: Run them to verify they fail**
+- [x] **Step 2: Run them to verify they fail**
 
 Run: `php artisan test tests/Feature/RepeatDefectsTest.php 2>/dev/null`
 Expected: FAIL — `Class "App\Support\RepeatDefects" not found`
 
-- [ ] **Step 3: Implement `App\Support\RepeatDefects`**
+- [x] **Step 3: Implement `App\Support\RepeatDefects`**
 
 One grouped query over `inspection_logs`, with `result = 'fail'`, `parent_id` null, and `inspected_at >= now()->subDays($windowDays)`. Inner-join `inspection_sessions`; left-join `employees`, `locations` directly, and `locations` again through `machines`. The owning department is this expression, which mirrors `InspectionLog::owningDepartmentId()` exactly — the personnel branch must not consult a location, or a personnel log that also carries `location_id` will disagree with the PHP:
 
@@ -126,17 +128,17 @@ For `forLogs`, the same query grouped additionally by `session_id` yields each g
 
 Reuse `CorrectiveActionController::departmentsAnsweredFor()`'s logic rather than writing a third copy — there are already two (that private method, and the `departmentsAnsweringFor()` static on `CorrectiveAction`). Moving one onto this class and having the old caller delegate is in scope.
 
-- [ ] **Step 4: Run them to verify they pass**
+- [x] **Step 4: Run them to verify they pass**
 
 Run: `php artisan test tests/Feature/RepeatDefectsTest.php 2>/dev/null`
 Expected: PASS
 
-- [ ] **Step 5: Run the whole suite**
+- [x] **Step 5: Run the whole suite**
 
 Run: `php artisan test 2>/dev/null | tail -5`
 Expected: no regressions — moving `departmentsAnsweredFor()` touches the CAR page
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add app/Support/RepeatDefects.php app/Http/Controllers/CorrectiveActionController.php app/Models/CorrectiveAction.php tests/Feature/RepeatDefectsTest.php
@@ -159,7 +161,7 @@ git commit -m "feat(reports): count how often a checkpoint fails in one departme
 - Consumes: `RepeatDefects::grouped()` and `RepeatDefects::occurrences()` from Task 1.
 - Produces: gate `view-repeat-defects`; route name `reports.repeat-defects`, accepting optional `days`, `checkpoint` and `department` query parameters. Task 3's badge links to this route, so this task comes first.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```php
 it('lists repeating checkpoints with their department, occasions and points', ...)
@@ -174,12 +176,12 @@ it('shows what was tried last time on each occurrence', ...)
     // the CAR's root_cause / action_taken / preventive_action appear
 ```
 
-- [ ] **Step 2: Run them to verify they fail**
+- [x] **Step 2: Run them to verify they fail**
 
 Run: `php artisan test tests/Feature/RepeatDefectsReportTest.php 2>/dev/null`
 Expected: FAIL — `Route [reports.repeat-defects] not defined`
 
-- [ ] **Step 3: Add the gate, the route, the controller method and the view**
+- [x] **Step 3: Add the gate, the route, the controller method and the view**
 
 The gate, `view-repeat-defects`: whoever passes `view-reports`, plus any user with `level >= 4`. Spec §7.2 carries the reasoning — `view-reports` needs `level >= 5` or `role = 'manager'`, which excludes the level-4 department head this feature exists for.
 
@@ -187,17 +189,17 @@ The controller decides visibility once: a `view-reports` holder is unrestricted;
 
 The view is §7.3's table: window selector (30 / 90 / 180), then checkpoint with a type chip, department, occasions, points, last seen, and a per-row expander listing occurrences with their previous `root_cause` / `action_taken` / `preventive_action` and any rechecks nested beneath. Rows with one occasion render muted; they are shown, not hidden, so a sub-department's single failure can be compared against its parent's many.
 
-- [ ] **Step 4: Run them to verify they pass**
+- [x] **Step 4: Run them to verify they pass**
 
 Run: `php artisan test tests/Feature/RepeatDefectsReportTest.php 2>/dev/null`
 Expected: PASS
 
-- [ ] **Step 5: Run the whole suite**
+- [x] **Step 5: Run the whole suite**
 
 Run: `php artisan test 2>/dev/null | tail -5`
 Expected: no regressions
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add app/Providers/AppServiceProvider.php routes/web.php app/Http/Controllers/ReportController.php resources/views/reports/repeat_defects.blade.php resources/views/reports/index.blade.php tests/Feature/RepeatDefectsReportTest.php
@@ -217,7 +219,7 @@ git commit -m "feat(reports): show which checkpoint keeps failing in which depar
 - Consumes: `RepeatDefects::forLogs()` from Task 1, and the route `reports.repeat-defects` from Task 2.
 - Produces: `$repeats`, keyed by `inspection_log_id`, added to the view's existing `compact(...)`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```php
 it('shows no badge when the checkpoint has failed once', ...)
@@ -238,12 +240,12 @@ it('resolves every badge without a query per card', ...)
     // within a fixed budget of the one-CAR case plus a constant
 ```
 
-- [ ] **Step 2: Run them to verify they fail**
+- [x] **Step 2: Run them to verify they fail**
 
 Run: `php artisan test tests/Feature/RepeatDefectBadgeTest.php 2>/dev/null`
 Expected: FAIL — the badge text is absent
 
-- [ ] **Step 3: Build the map in `index()` and render it**
+- [x] **Step 3: Build the map in `index()` and render it**
 
 One call in the controller: `$repeats = RepeatDefects::forLogs($actions->pluck('log')->filter());`, guarded by the same viewer test `index()` already applies for department-wide visibility (`role` in supervisor/manager/admin, or `level >= 4`) — below that, pass an empty array.
 
@@ -255,17 +257,17 @@ In the view, when `($repeats[$action->inspection_log_id]['occasions'] ?? 1) > 1`
 
 The link goes to `route('reports.repeat-defects', ['checkpoint' => ..., 'department' => ..., 'days' => 90])`.
 
-- [ ] **Step 4: Run them to verify they pass**
+- [x] **Step 4: Run them to verify they pass**
 
 Run: `php artisan test tests/Feature/RepeatDefectBadgeTest.php 2>/dev/null`
 Expected: PASS
 
-- [ ] **Step 5: Run the whole suite**
+- [x] **Step 5: Run the whole suite**
 
 Run: `php artisan test 2>/dev/null | tail -5`
 Expected: no regressions
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add app/Http/Controllers/CorrectiveActionController.php resources/views/corrective/index.blade.php tests/Feature/RepeatDefectBadgeTest.php
