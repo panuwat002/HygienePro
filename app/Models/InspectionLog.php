@@ -118,6 +118,64 @@ class InspectionLog extends Model
         return $location?->department_id ?? $this->session?->department_id;
     }
 
+    /**
+     * Findings that belong to one of these departments.
+     *
+     * The filter half of owningDepartmentId(), kept beside it so the two
+     * cannot drift: same priority, same answer, one as a value and one as a
+     * WHERE clause. RepeatDefectsOwnershipTest walks every shape of log and
+     * asserts they agree.
+     *
+     * Reports used to ask this question as
+     * whereHas('session', fn ($q) => $q->where('department_id', $id)), which
+     * is the department that WALKED the round, not the one that owns what was
+     * found. An area round is stamped with whoever walked it, and that is QA -
+     * so Production's rooms, Production's machines and the cost of repairing
+     * them were all being reported as QA's, on every summary chart, the
+     * offenders ranking and the money report alike.
+     *
+     * An empty list matches nothing rather than everything. A list is always a
+     * restriction here; callers that mean "no filter" must not call this.
+     *
+     * @param  array<int, int>  $departmentIds
+     */
+    public function scopeOwnedByDepartments($query, array $departmentIds)
+    {
+        $ids = array_values(array_filter(array_map('intval', $departmentIds)));
+
+        if (empty($ids)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function ($q) use ($ids) {
+            // A finding against a person belongs to that person's department.
+            // employees.department_id is NOT NULL, so this never falls through.
+            $q->where(function ($person) use ($ids) {
+                $person->whereNotNull('employee_id')
+                    ->whereHas('employee', fn ($e) => $e->whereIn('department_id', $ids));
+            })
+            // Anything else belongs to the room it was found in; to the room
+            // the machine stands in, when it names a machine; and only when no
+            // room has been given an owner, to the round that found it.
+            ->orWhere(function ($place) use ($ids) {
+                $place->whereNull('employee_id')->where(function ($p) use ($ids) {
+                    $p->whereHas('location', fn ($l) => $l->whereIn('department_id', $ids))
+                        ->orWhere(function ($viaMachine) use ($ids) {
+                            $viaMachine
+                                ->whereDoesntHave('location', fn ($l) => $l->whereNotNull('department_id'))
+                                ->whereHas('machine.location', fn ($l) => $l->whereIn('department_id', $ids));
+                        })
+                        ->orWhere(function ($viaSession) use ($ids) {
+                            $viaSession
+                                ->whereDoesntHave('location', fn ($l) => $l->whereNotNull('department_id'))
+                                ->whereDoesntHave('machine.location', fn ($l) => $l->whereNotNull('department_id'))
+                                ->whereHas('session', fn ($ss) => $ss->whereIn('department_id', $ids));
+                        });
+                });
+            });
+        });
+    }
+
     public function employee()
     {
         return $this->belongsTo(Employee::class);

@@ -90,9 +90,7 @@ class ReportController extends Controller
               ->where('result', 'fail');
             
             if ($user->isRestrictedToOwnDepartment()) {
-                $q->whereHas('session', function($sq) use ($user) {
-                    $sq->where('department_id', $user->scopedDepartmentId());
-                });
+                $q->ownedByDepartments([$user->scopedDepartmentId()]);
             }
         }]);
         
@@ -105,9 +103,7 @@ class ReportController extends Controller
               ->where('result', 'fail');
             
             if ($user->isRestrictedToOwnDepartment()) {
-                $q->whereHas('session', function($sq) use ($user) {
-                    $sq->where('department_id', $user->scopedDepartmentId());
-                });
+                $q->ownedByDepartments([$user->scopedDepartmentId()]);
             }
         }]);
 
@@ -143,12 +139,7 @@ class ReportController extends Controller
         // 1. Top 5 Common Defects (Last 30 Days)
         $commonDefects = \App\Models\InspectionLog::where('result', 'fail')
             ->where('inspected_at', '>=', now()->subDays(30))
-            ->when($isIsolated, function($q) use ($departmentId) {
-                // Join session to check department
-                $q->whereHas('session', function($sq) use ($departmentId) {
-                    $sq->where('department_id', $departmentId);
-                });
-            })
+            ->when($isIsolated, fn ($q) => $q->ownedByDepartments([$departmentId]))
             ->select('checkpoint_id', \Illuminate\Support\Facades\DB::raw('count(*) as total'))
             ->groupBy('checkpoint_id')
             ->with('checkpoint')
@@ -166,11 +157,7 @@ class ReportController extends Controller
         $recurringAreas = \App\Models\InspectionLog::where('result', 'fail')
             ->where('inspected_at', '>=', now()->subDays(30))
             ->whereNotNull('location_id')
-            ->when($isIsolated, function($q) use ($departmentId) {
-                $q->whereHas('session', function($sq) use ($departmentId) {
-                    $sq->where('department_id', $departmentId);
-                });
-            })
+            ->when($isIsolated, fn ($q) => $q->ownedByDepartments([$departmentId]))
             ->select('location_id', 'checkpoint_id', \Illuminate\Support\Facades\DB::raw('count(*) as total'))
             ->groupBy('location_id', 'checkpoint_id')
             ->with(['location', 'checkpoint'])
@@ -194,11 +181,7 @@ class ReportController extends Controller
         $recurringPersonnel = \App\Models\InspectionLog::where('result', 'fail')
             ->where('inspected_at', '>=', now()->subDays(30))
             ->whereNotNull('employee_id')
-            ->when($isIsolated, function($q) use ($departmentId) {
-                $q->whereHas('session', function($sq) use ($departmentId) {
-                    $sq->where('department_id', $departmentId);
-                });
-            })
+            ->when($isIsolated, fn ($q) => $q->ownedByDepartments([$departmentId]))
             ->select('employee_id', 'checkpoint_id', \Illuminate\Support\Facades\DB::raw('count(*) as total'))
             ->groupBy('employee_id', 'checkpoint_id')
             ->with(['employee', 'checkpoint'])
@@ -223,11 +206,7 @@ class ReportController extends Controller
         
         $trendData = \App\Models\InspectionLog::where('result', 'fail')
             ->whereBetween('inspected_at', [$startDate, $endDate])
-            ->when($isIsolated, function($q) use ($departmentId) {
-                $q->whereHas('session', function($sq) use ($departmentId) {
-                    $sq->where('department_id', $departmentId);
-                });
-            })
+            ->when($isIsolated, fn ($q) => $q->ownedByDepartments([$departmentId]))
             ->select(\Illuminate\Support\Facades\DB::raw('DATE(inspected_at) as date'), \Illuminate\Support\Facades\DB::raw('count(*) as total'))
             ->groupBy('date')
             ->orderBy('date')
@@ -1132,9 +1111,7 @@ class ReportController extends Controller
             ->whereIn('checkpoint_id', [1, 2]); // Completeness (1) & Cleanliness (2)
 
         if ($departmentId !== null && $departmentId !== '') {
-            $logsQuery->whereHas('session', function($q) use ($departmentId) {
-                $q->where('department_id', $departmentId);
-            });
+            $logsQuery->ownedByDepartments([$departmentId]);
         }
         
         $logs = $logsQuery->get()->groupBy('machine_id');
@@ -1214,9 +1191,7 @@ class ReportController extends Controller
         $query = \App\Models\InspectionLog::whereBetween('inspected_at', [$startDate, $endDate]);
         
         if ($departmentId !== null && $departmentId !== '') {
-            $query->whereHas('session', function($q) use ($departmentId) {
-                $q->where('department_id', $departmentId);
-            });
+            $query->ownedByDepartments([$departmentId]);
         }
 
         $totalInspections = (clone $query)->count();
@@ -1298,18 +1273,26 @@ class ReportController extends Controller
         $startDate = Carbon::parse($month . '-01')->startOfMonth();
         $endDate = $startDate->copy()->endOfMonth();
 
-        $query = InspectionLog::with(['checkpoint.category', 'session.department', 'correctiveAction'])
+        // employee, location and machine.location are loaded because
+        // owningDepartmentId() walks them to decide who the repair is billed to.
+        $query = InspectionLog::with([
+                'checkpoint.category', 'session.department', 'correctiveAction',
+                'employee', 'location', 'machine.location',
+            ])
             ->where('result', 'fail')
             ->whereBetween('inspected_at', [$startDate, $endDate]);
 
         if ($user->isRestrictedToOwnDepartment()) {
             $departmentId = $user->scopedDepartmentId();
-            $query->whereHas('session', fn($q) => $q->where('department_id', $departmentId));
-        } elseif ($departmentId) {
-            $query->whereHas('session', fn($q) => $q->where('department_id', $departmentId));
+        }
+
+        if ($departmentId) {
+            $query->ownedByDepartments([$departmentId]);
         }
 
         $logs = $query->get();
+
+        $departmentNames = Department::pluck('dept_name', 'id');
 
         $totalLoss = 0;
         $deptLosses = [];
@@ -1322,7 +1305,10 @@ class ReportController extends Controller
 
             $totalLoss += $loss;
 
-            $deptName = $log->session->department->dept_name ?? 'Unassigned';
+            // The department that owns the room, not the one that walked the
+            // round - an area round is stamped with QA, so every repair in
+            // every production room was being billed to QA.
+            $deptName = $departmentNames[$log->owningDepartmentId()] ?? 'Unassigned';
             $deptLosses[$deptName] = ($deptLosses[$deptName] ?? 0) + $loss;
 
             $catName = $log->checkpoint->category->name ?? 'ทั่วไป';
@@ -1355,7 +1341,7 @@ class ReportController extends Controller
             ->whereBetween('inspected_at', [$startDate, $endDate]);
 
         if ($departmentId !== null && $departmentId !== '') {
-            $query->whereHas('session', fn($q) => $q->where('department_id', $departmentId));
+            $query->ownedByDepartments([$departmentId]);
         }
 
         $logs = $query->get();
