@@ -22,6 +22,13 @@ class CorrectiveAction extends Model
         'verified_by', // who went and looked afterwards - a third person, a third column
         'root_cause',
         'action_taken',
+        // Required on the resolve form and written by resolve() through
+        // update(), but it was never listed here - so mass assignment dropped
+        // it every time and the column stayed null for every finding ever
+        // fixed. Two places in corrective/index.blade.php test it before
+        // printing it, which is why nobody saw an error: the answer was simply
+        // always "no preventive action recorded".
+        'preventive_action',
         'proof_image',
         'escalated_at',
         'assigned_at',
