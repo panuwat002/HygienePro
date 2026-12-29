@@ -213,11 +213,31 @@ class EmployeeScheduleController extends Controller
 
         $startDate = Carbon::parse($request->get('start_date'));
 
+        $import = new \App\Imports\RosterImport($department->id, $startDate);
+
         try {
-            \Maatwebsite\Excel\Facades\Excel::import(new \App\Imports\RosterImport($department->id, $startDate), $request->file('file'));
-            return response()->json(['success' => true, 'message' => 'Import successful']);
+            \Maatwebsite\Excel\Facades\Excel::import($import, $request->file('file'));
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'Import failed: ' . $e->getMessage()], 500);
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
+
+        // An import that matched nobody wrote nothing, so there is nothing to undo -
+        // but it must not be reported as a success. It used to be, and the only
+        // thing the person could tell us afterwards was that the roster was empty.
+        if ($import->recognisedNobody()) {
+            return response()->json([
+                'success' => false,
+                'message' => \App\Imports\RosterImport::unreadableFileMessage(),
+            ], 500);
+        }
+
+        $summary = $import->summary();
+
+        return response()->json([
+            'success' => true,
+            'message' => "นำเข้าแล้ว: พนักงาน {$summary['employees']} คน · ลงกะ {$summary['days_set']} วัน"
+                . " · วันหยุด {$summary['days_off']} วัน · ล้างออก {$summary['days_cleared']} วัน",
+            'summary' => $summary,
+        ]);
     }
 }

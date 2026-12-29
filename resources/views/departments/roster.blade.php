@@ -530,14 +530,25 @@ document.addEventListener('DOMContentLoaded', function() {
                     },
                     body: formData
                 })
-                .then(response => response.json())
+                .then(response => response.text().then(body => {
+                    // A 500 from PHP can be an HTML error page, and a session that
+                    // expired redirects to a login form. Parsing either as JSON used
+                    // to surface as "Unexpected token <", which told nobody anything.
+                    try {
+                        return JSON.parse(body);
+                    } catch (e) {
+                        throw new Error('เซิร์ฟเวอร์ตอบกลับมาผิดรูปแบบ (HTTP ' + response.status + ') โปรดลองเข้าสู่ระบบใหม่แล้วลองอีกครั้ง');
+                    }
+                }))
                 .then(data => {
                     if (data.success) {
+                        // Say what the file actually did. An import that matched nobody
+                        // used to look exactly like one that worked.
                         Swal.fire({
                             icon: 'success',
                             title: 'นำเข้าสำเร็จ!',
-                            text: 'อัปเดตตารางงานจากไฟล์ Excel เรียบร้อยแล้ว',
-                            timer: 1500,
+                            text: data.message || 'อัปเดตตารางงานจากไฟล์ Excel เรียบร้อยแล้ว',
+                            timer: 2500,
                             showConfirmButton: false
                         }).then(() => {
                             location.reload();
