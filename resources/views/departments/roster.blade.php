@@ -418,7 +418,17 @@ document.addEventListener('DOMContentLoaded', function() {
             },
             body: JSON.stringify({ schedules: schedules })
         })
-        .then(response => response.json())
+        .then(async response => {
+            const body = await response.text();
+            try {
+                return JSON.parse(body);
+            } catch (e) {
+                // Not JSON: a 403 page, an expired session, or a request the
+                // web server cut off. Report that, not a parser error.
+                throw new Error('เซิร์ฟเวอร์ตอบกลับผิดปกติ (HTTP ' + response.status + ') '
+                    + 'อาจหมดเวลาเชื่อมต่อหรือเซสชันหมดอายุ กรุณารีเฟรชหน้าแล้วลองใหม่');
+            }
+        })
         .then(data => {
             if (data.success) {
                 Swal.fire({
@@ -431,15 +441,18 @@ document.addEventListener('DOMContentLoaded', function() {
                     location.reload();
                 });
             } else {
-                throw new Error('Server returned false');
+                throw new Error(data.message || 'Server returned false');
             }
         })
         .catch(error => {
             console.error('Error:', error);
+            // Say what actually went wrong. This used to show one fixed
+            // sentence for every failure, so the only report anyone could
+            // make was "จัดกะไม่ได้" and nobody could tell them why.
             Swal.fire({
                 icon: 'error',
                 title: 'เกิดข้อผิดพลาด',
-                text: 'ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่อีกครั้ง',
+                text: error.message || 'ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่อีกครั้ง',
                 confirmButtonColor: '#dc3545'
             });
             btn.disabled = false;
