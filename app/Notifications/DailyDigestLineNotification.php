@@ -28,7 +28,20 @@ class DailyDigestLineNotification extends Notification
             
         $openCars = CorrectiveAction::where('status', 'open')->count();
         
-        $pendingVerifications = InspectionLog::where('verify_status', 'pending')->count();
+        // The same question the dashboard asks, so the two cannot disagree:
+        // inspected, nobody has looked at it yet, and there was something to
+        // look at. See InspectionController::index()'s $pendingVerificationCount.
+        //
+        // This named a column that does not exist, and compared it against
+        // 'pending', which was never one of verification_status's values
+        // (null, reclean, verified, approved, rejected). It threw every
+        // morning at 08:00 and killed the whole digest, so none of it went
+        // out. No test caught it because SQLite treats an unknown
+        // double-quoted identifier as a string literal and quietly answers 0,
+        // where MySQL raises "Unknown column".
+        $pendingVerifications = InspectionLog::whereNull('verification_status')
+            ->whereNotIn('result', ['no_production', 'absent'])
+            ->count();
         
         $message = "🌤️ 📊 [สรุปงานค้างประจำวัน HygienePro]\n";
         $message .= "━━━━━━━━━━━━━━━━━━\n";
